@@ -36,12 +36,14 @@ func (e *Endpoint) handler(method string, params []string) (HandlerFunc, error) 
 // ProcedureBuilder defines a procedure step by step. It is an immutable
 // value: every method returns a changed copy, so a common base can be reused.
 type ProcedureBuilder struct {
-	mw       []Middleware
-	input    z.Schema
-	output   z.Schema
-	sources  []fieldSource
-	status   int
-	problems []error
+	mw        []Middleware
+	input     z.Schema
+	output    z.Schema
+	extInput  ExternalSchema // instead of input
+	extOutput ExternalSchema // instead of output
+	sources   []fieldSource
+	status    int
+	problems  []error
 
 	documentOnly bool
 
@@ -83,8 +85,8 @@ func (b ProcedureBuilder) Use(mw ...Middleware) ProcedureBuilder {
 // not, it is the query for GET, HEAD, and DELETE, and the JSON body for other
 // methods. Any other schema describes the whole body.
 func (b ProcedureBuilder) Input(s z.Schema, opts ...InputOption) ProcedureBuilder {
-	if b.input != nil {
-		return b.problem("Input is called twice; use Extend to combine schemas")
+	if b.input != nil || b.extInput != nil {
+		return b.problem("the input has two schemas; Input can be called once, so use Extend to combine schemas")
 	}
 	if s == nil {
 		return b.problem("the input schema is nil")
@@ -100,8 +102,8 @@ func (b ProcedureBuilder) Input(s z.Schema, opts ...InputOption) ProcedureBuilde
 // anything is sent; if it does not satisfy the schema, the client gets a
 // generic 500 and the details are logged. Without a schema there is no check.
 func (b ProcedureBuilder) Output(s z.Schema, opts ...OutputOption) ProcedureBuilder {
-	if b.output != nil {
-		return b.problem("Output is called twice")
+	if b.output != nil || b.extOutput != nil {
+		return b.problem("the output has two schemas; Output can be called once")
 	}
 	if s == nil {
 		return b.problem("the output schema is nil")
@@ -222,7 +224,7 @@ func isNone[T any]() bool { return reflect.TypeFor[T]() == reflect.TypeFor[None]
 func outputWriter[O any](b ProcedureBuilder) (func(*Context, O) error, error) {
 	status := b.status
 	if isNone[O]() {
-		if b.output != nil {
+		if b.output != nil || b.extOutput != nil {
 			return nil, errors.New("an output schema needs an output type other than None")
 		}
 		if status == 0 {
@@ -241,6 +243,9 @@ func outputWriter[O any](b ProcedureBuilder) (func(*Context, O) error, error) {
 		status = http.StatusOK
 	case http.StatusNoContent, http.StatusResetContent:
 		return nil, fmt.Errorf("a response with status %d has no body, so the output type must be None", status)
+	}
+	if b.extOutput != nil {
+		return externalWriter[O](b, status)
 	}
 	if b.output == nil {
 		return func(c *Context, out O) error { return c.JSON(status, out) }, nil

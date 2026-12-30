@@ -127,6 +127,7 @@ type generator struct {
 	diagnostics []Diagnostic
 	tags        []any
 	seenTags    map[string]bool
+	external    map[string]any // components made from external schemas
 }
 
 const schemaPrefix = "#/components/schemas/"
@@ -145,7 +146,7 @@ func setText(o *ordered.Object, name, value string) {
 
 // generate returns the document and what it cannot express.
 func generate(cfg *OpenAPIConfig, ops []*operation) (*apiDocument, []Diagnostic, error) {
-	g := &generator{cfg: cfg, schemas: z.NewJSONSchemas(schemaPrefix), seenTags: map[string]bool{}}
+	g := &generator{cfg: cfg, schemas: z.NewJSONSchemas(schemaPrefix), seenTags: map[string]bool{}, external: map[string]any{}}
 	schemes := g.securitySchemes()
 	security, err := g.security(cfg.Security)
 	if err != nil {
@@ -353,8 +354,8 @@ func (g *generator) operation(op *operation) (*ordered.Object, string) {
 	}
 	out.Set("operationId", id)
 
-	codes := g.input(op, out)
-	g.responses(op, out, codes)
+	codes := g.input(op, out, id)
+	g.responses(op, out, codes, id)
 
 	if b.deprecated {
 		out.Set("deprecated", true)
@@ -422,7 +423,7 @@ func (g *generator) parameter(op *operation, in, name string, index int, f z.Fie
 
 // input documents parameters and the body. It returns the codes of the
 // errors that reading them can cause, by status.
-func (g *generator) input(op *operation, out *ordered.Object) map[int][]string {
+func (g *generator) input(op *operation, out *ordered.Object, id string) map[int][]string {
 	codes := map[int][]string{}
 	body := func(schema any, required bool) {
 		media := new(ordered.Object)
@@ -441,6 +442,10 @@ func (g *generator) input(op *operation, out *ordered.Object) map[int][]string {
 	}
 
 	b := &op.reg.proc.def
+	if b.extInput != nil {
+		g.externalInput(op, out, codes, body, id)
+		return codes
+	}
 	if b.input == nil {
 		if p := g.pathParameters(op); len(p) > 0 {
 			out.Set("parameters", p)
@@ -517,7 +522,7 @@ func (g *generator) limits(op *operation, except []string) {
 	}
 }
 
-func (g *generator) responses(op *operation, out *ordered.Object, codes map[int][]string) {
+func (g *generator) responses(op *operation, out *ordered.Object, codes map[int][]string, id string) {
 	b := &op.reg.proc.def
 	responses := new(ordered.Object)
 	status := b.status
@@ -530,7 +535,9 @@ func (g *generator) responses(op *operation, out *ordered.Object, codes map[int]
 	ok := object1("description", statusText(status))
 	if !op.reg.proc.noOutput {
 		media := new(ordered.Object)
-		if b.output != nil {
+		if b.extOutput != nil {
+			media.Set("schema", g.externalSchema(op, b.extOutput, id+"Output"))
+		} else if b.output != nil {
 			media.Set("schema", g.schemas.Convert(b.output))
 		} else {
 			g.report(op, "missing_output_schema", "the response has no schema")
@@ -588,7 +595,7 @@ const (
 )
 
 func (g *generator) components() *ordered.Object {
-	all := map[string]stdjson.RawMessage{"Problem": stdjson.RawMessage(problemSchema), "Issue": stdjson.RawMessage(issueSchema)}
+	all := map[string]any{"Problem": stdjson.RawMessage(problemSchema), "Issue": stdjson.RawMessage(issueSchema)}
 	if err := g.schemas.Err(); err != nil {
 		g.errs = append(g.errs, fmt.Errorf("OpenAPI: %w", err))
 	}
@@ -597,6 +604,12 @@ func (g *generator) components() *ordered.Object {
 			g.errs = append(g.errs, fmt.Errorf("OpenAPI: the schema ID %q is reserved", d.ID))
 		}
 		all[d.ID] = d.Schema
+	}
+	for id, schema := range g.external {
+		if _, taken := all[id]; taken {
+			g.errs = append(g.errs, fmt.Errorf("OpenAPI: an external schema needs the ID %q, which is taken", id))
+		}
+		all[id] = schema
 	}
 	out := new(ordered.Object)
 	for _, id := range slices.Sorted(maps.Keys(all)) {

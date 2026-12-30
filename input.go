@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
-	"net/textproto"
 	"net/url"
 	"slices"
 	"strings"
@@ -113,9 +112,8 @@ func planInput(b ProcedureBuilder, method string, params []string) (*textInput, 
 			plan.query = true
 			plan.keys = append(plan.keys, s.key)
 		case inHeader:
-			switch h := textproto.CanonicalMIMEHeaderKey(s.key); h {
-			case "", "Accept", "Content-Type", "Authorization":
-				errs = append(errs, fmt.Errorf("header %q cannot be an input field; read it with ctx.Header", h))
+			if err := checkInputHeader(s.key); err != nil {
+				errs = append(errs, err)
 			}
 		}
 		plan.params = append(plan.params, param)
@@ -169,10 +167,13 @@ func (t *requestText) ExtraKeys() (string, []string) {
 // inputReader returns the function that fills the input of a handler.
 func inputReader[I any](b ProcedureBuilder, method string, params []string) (func(*Context, *I) error, error) {
 	if isNone[I]() {
-		if b.input != nil {
+		if b.input != nil || b.extInput != nil {
 			return nil, errors.New("an input schema needs an input type other than None")
 		}
 		return func(*Context, *I) error { return nil }, nil
+	}
+	if b.extInput != nil {
+		return externalReader[I](b, method, params)
 	}
 	if b.input == nil {
 		return func(c *Context, in *I) error {
@@ -239,9 +240,7 @@ func inputReader[I any](b ProcedureBuilder, method string, params []string) (fun
 		if empty && plan.body && slices.ContainsFunc(invalid.Issues, func(i z.Issue) bool { return i.Missing && i.In == inBody }) {
 			return errBodyRequired
 		}
-		e := *errValidation
-		e.Issues = invalid.Issues
-		return &e
+		return c.invalidInput(invalid.Issues)
 	}, nil
 }
 
