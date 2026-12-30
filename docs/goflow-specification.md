@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Project** | Goflow, Go package `goflow` |
-| **Status** | Specification, approved. Steps 0 to 4 of [Section 18.2](#182-order) (setup, router, middleware, errors, schema library) are implemented. Procedures and OpenAPI are not |
+| **Status** | Specification, approved. Steps 0 to 6 of [Section 18.2](#182-order) (setup, router, middleware, errors, schema library, procedures) are implemented. OpenAPI and external schemas are not |
 | **Research and access date** | 2026-12-30 |
 | **Verified against** | Go 1.27.5, OpenAPI 3.2.1, Fiber v3.8.0, bunrouter v1.0.23, zog v0.24.0, Zod v4.6.7, oRPC v1.17.4 / v2 beta |
 | **Module path** | `github.com/RajaARK99/goflow` |
@@ -313,21 +313,14 @@ func WithLogger(l *slog.Logger) Option
 func WithErrorMapper(fn func(err error) *Error) Option
 func WithErrorHandler(fn func(ctx *Context, e *Error)) Option
 func WithErrorHook(fn func(ctx *Context, ev ErrorEvent)) Option
-func WithCodec(c Codec) Option
-
-// Codec is the JSON boundary. Decode receives input that already passed
-// validation when an input schema is declared.
-type Codec interface {
-	Encode(w io.Writer, v any) error
-	Decode(data []byte, v any) error
-}
+func WithMessages(fn func(ctx *Context, iss z.Issue) string) Option
 ```
 
 | Option | Default |
 |---|---|
 | Body limit | 1 MiB; 0 or a negative value is a configuration error |
 | Logger | `slog.Default()` |
-| Codec | Standard library with the profile in [Section 7.6](#76-decoding-pipeline-and-json-profile) |
+| JSON | Standard library with the profile in [Section 7.6](#76-decoding-pipeline-and-json-profile); not replaceable |
 | OpenAPI endpoint | Not served until a path is configured |
 
 ### 5.4 Procedures
@@ -1137,7 +1130,7 @@ For structs:
 - **Both directions must match exactly.** Every schema field needs a struct field, and every JSON-visible struct field needs a schema field. For output this catches a leaked field at startup; for input it catches a field that would always be zero. Use `json:"-"` for deliberate exceptions.
 - A nullable field must bind to a type that can be nil, or to `z.Opt`.
 - An optional field without a default may bind to a non-pointer type, and absence is then the zero value. Use a pointer when the difference matters.
-- On output, a required field must not be tagged `omitempty` or `omitzero`, because it could disappear. This check belongs to step 6, since `Compile` does not know the direction.
+- On output, a required field must not be tagged `omitempty` or `omitzero`, because it could disappear. `z.ForOutput` turns this check on.
 - Types with their own `MarshalJSON`, `UnmarshalJSON`, or text methods are opaque. They bind to any schema. If such a type refuses text that the schema accepted, that is a `custom` issue. `time.Time` is the exception above.
 
 ### 7.4 Optional, nullable, and default
@@ -1171,12 +1164,13 @@ Rules:
 - When an input schema is declared, every route parameter must be claimed by a field, and every path field must exist in the route. Without one, use `ctx.Param`.
 - A path field cannot be optional or have a default.
 - Path, query, and header fields must be scalars, or (query only) arrays of scalars. Repeated keys fill an array: `?tag=a&tag=b`.
-- A repeated key for a scalar field is an `invalid_type` issue ("expected one value"). The first value is not picked silently.
+- A repeated key for a scalar field is an `invalid_type` issue ("expected number, received array"). The first value is not picked silently.
 - A body member whose name belongs to a path, query, or header field is reported as `unrecognized_keys`. A client cannot use the body to override the path.
-- Text is converted by the schema kind: `Int` accepts `-?[0-9]+` without redundant leading zeros, `Bool` accepts only `true` and `false`, and `Number` uses JSON number syntax. Otherwise the issue is `invalid_type`.
+- Text is converted by the schema kind: `Int` and `Number` use JSON number syntax, so `01` and `+1` are refused and `1.0` is the integer 1. `Bool` accepts only `true` and `false`. Otherwise the issue is `invalid_type`.
 - `?name=` is an empty string for `String`, and `invalid_type` for other kinds.
 - When the route has at least one query-sourced field, or the default source is query, undeclared query keys are `unrecognized_keys`. `Loose` or `Strip` on the root object relaxes this. For body methods without query fields, the query string is ignored.
-- Undeclared headers are never an error.
+- Undeclared headers are never an error. `Accept`, `Content-Type`, and `Authorization` cannot be input fields.
+- If no field comes from the body, the body is not read.
 - A malformed query string, as reported by `url.ParseQuery`, is `malformed_query` (400).
 - Non-object root input schemas (for example an `Array`) are allowed only when the whole input is the body.
 
@@ -1214,7 +1208,7 @@ Because decoding only ever sees names that were validated, the validator and the
 
 A probe confirmed that all three can be set through standard-library options. This departs from bare `encoding/json` defaults, so it needed owner approval, which was given ([Q3](#203-owner-approvals)).
 
-A custom `Codec` replaces encoding and decoding, but not the validation walk. It must accept JSON.
+A replaceable codec was planned and dropped: `z` decodes and encodes what it checks, so another codec could disagree with the check.
 
 **Limits.** At most 100 issues are collected, then the walk stops. Nesting deeper than 128 levels is `malformed_json`. Within an object, issues are in the order of the schema's fields, whatever the order of the input; then come unknown keys, then refinements. This is Zod's order.
 
@@ -1602,7 +1596,7 @@ Goflow uses RFC 9457 `application/problem+json`. It is a published standard, its
 {"title": "Internal Server Error", "status": 500, "detail": "An internal error occurred.", "code": "internal"}
 ```
 
-An issue has the form that Zod gives it, plus `in`, which is `body`, `path`, `query`, or `header`. For non-body sources the path is the parameter name as the client sends it. The framework adds `in` in step 5; `z` does not know it. Received values are never echoed, because they may be secrets.
+An issue has the form that Zod gives it, plus `in`, which is `body`, `path`, `query`, or `header`. For non-body sources the path is the parameter name as the client sends it. An issue about the input as a whole has no `in` if no field comes from the body. Received values are never echoed, because they may be secrets.
 
 `title` comes from `http.StatusText`, which returns "Unprocessable Entity" for 422, although RFC 9110 renamed it "Unprocessable Content". Clients must use `code`.
 
@@ -2121,13 +2115,13 @@ Requiring a JSON content type also means a cross-site HTML form cannot reach a J
 | Context | By its request | By its request | Single-goroutine rule |
 | Buffer pool | Requests | Requests | `sync.Pool`; a buffer is returned only after the write completes |
 
-Decoded values must not alias a pooled buffer. The standard decoder copies strings; `json.RawMessage` fields and custom `Codec`s are where a mistake could happen, so both need a dedicated test.
+Decoded values must not alias a pooled buffer. The standard decoder copies strings; `json.RawMessage` fields are where a mistake could happen, so both need a dedicated test.
 
 ### 16.4 Public API and compatibility
 
 - Public: everything in [Section 5](#5-public-api-proposal-and-go-examples). Everything else is under `internal/`.
 - Semantic versioning. During `v0.x`, breaking changes are allowed in minor releases and listed in the changelog. `v1.0.0` requires all acceptance criteria to pass and one release cycle without breaking changes.
-- `Schema` is sealed so that methods can be added. `ExternalSchema` and `Codec` are implemented by users; extend them only through optional interfaces.
+- `Schema` is sealed so that methods can be added. `ExternalSchema` is implemented by users; extend it only through optional interfaces.
 - Error codes, issue codes, and `x-goflow-*` names are public API. Messages are not.
 - CI runs an API-diff check from the first tagged release.
 - The `go` directive is raised only to a version that is still supported, in a minor release.
@@ -2159,7 +2153,7 @@ goflow/
 ├── context.go                # Context, Key
 ├── response.go               # response writer wrapper
 ├── errors.go                 # Error, Issue, resolution, envelope
-├── codec.go                  # Codec and the standard profile
+├── codec.go                  # JSON encoding and decoding
 ├── z/                        # schema library, usable on its own
 ├── external.go               # ExternalSchema boundary
 ├── openapi.go                # OpenAPIConfig, endpoint
@@ -2357,7 +2351,9 @@ The owner asked for a schema library "exactly like Zod v4", with custom error me
 
 **Notes from implementation**
 
-- `goflow.Error.Issues`, `WithCodec`, `Hidden`, and the `*Endpoint` route target are added together with the steps that need them.
+- `Hidden`, `DocumentOnly`, and the documentation methods of `ProcedureBuilder` (`Summary`, `Errors`, `Security`, and so on) are added with OpenAPI in step 7, because they would have no effect before.
+- Fields from outside the body reach `z` as text fields (`z.WithTextFields`), which knows nothing about HTTP. A form or a command line could use the same mechanism.
+- Undeclared query keys are reported after undeclared body keys, with `"in": "query"`.
 - Encoded dot segments are also rejected behind an encoded slash (`/files/..%2Fx`), so a decoded wildcard value never contains one.
 - `/files/:id` and `/files/*rest` may coexist in the router, but both become `/files/{…}` in OpenAPI, which forbids that. Step 7 must report it.
 

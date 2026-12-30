@@ -2,7 +2,7 @@
 
 A schema-driven HTTP API framework for Go, built on `net/http` with no third-party dependencies.
 
-> **Early development.** The router, middleware, error handling, and the schema library work. Typed procedures, which connect schemas to routes, and OpenAPI generation are specified but not built yet. See the [specification](docs/goflow-specification.md).
+> **Early development.** Routing, middleware, error handling, schemas, and typed procedures work. OpenAPI generation is specified but not built yet. See the [specification](docs/goflow-specification.md).
 
 Requires Go 1.27 or later.
 
@@ -35,6 +35,34 @@ func main() {
 - `:name` matches one path segment, and a final `*name` matches the rest. Static segments win over parameters, and parameters over wildcards, in any registration order.
 - Handlers return errors. A `goflow.Error` becomes an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) response; any other error becomes a generic 500 and is only logged.
 - `FromHTTP` and `WrapHTTP` connect existing `net/http` handlers and middleware.
+
+## Procedures
+
+A procedure connects schemas and a typed handler to a route:
+
+```go
+type GetUser struct {
+	ID     int64 `json:"id"`
+	Expand bool  `json:"expand"`
+}
+
+getUser := goflow.Procedure().
+	Input(z.Object(
+		z.Field("id", z.Int().Min(1)),            // from the path, because the route has :id
+		z.Field("expand", z.Bool().Default(false)), // from the query, because it is a GET
+	)).
+	Output(UserSchema). // optional; checked before anything is sent
+	Handler(func(ctx *goflow.Context, in GetUser) (User, error) {
+		return store.User(ctx.Context(), in.ID)
+	})
+
+api.GET("/users/:id", getUser)
+```
+
+- For `POST`, `PUT`, and `PATCH`, other fields come from the JSON body. `FromQuery`, `FromHeader`, `FromPath`, and `FromBody` override the source of a field.
+- Invalid input is answered with 422 and a list of issues, and the handler does not run.
+- `goflow.None` stands for no input or no output.
+- `Finalize` checks that schemas, Go types, and route parameters fit together.
 
 ## Schemas
 
