@@ -1,0 +1,2490 @@
+# Goflow Technical Specification
+
+| | |
+|---|---|
+| **Project** | Goflow, Go package `goflow` |
+| **Status** | Specification, approved. **Nothing described here is implemented.** |
+| **Research and access date** | 2026-12-30 |
+| **Verified against** | Go 1.27.5, OpenAPI 3.2.1, Fiber v3.8.0, bunrouter v1.0.23, zog v0.24.0, Zod v4.6.7, oRPC v1.17.4 / v2 beta |
+| **Module path** | `github.com/RajaARK99/goflow` |
+| **Owner approvals** | Q1–Q7 approved on 2026-12-31 ([Section 20.3](#203-owner-approvals)) |
+
+**How to read this document**
+
+- **Verified** marks behaviour observed in a listed source or in a local probe. Everything else about Goflow is a **proposal**.
+- All Goflow APIs are **illustrative, not implemented**. The Go declarations and examples were type-checked against stub declarations with Go 1.27.5; that proves they are consistent and compile, not that they work.
+- "Must" is a requirement on the implementation. Requirement IDs (`RT-3`) are stable and are referenced by the test plan.
+- *Finalise* means the one-time compile step that freezes the route table (`Router.Finalize`).
+
+## Contents
+
+1. [Executive Summary](#1-executive-summary)
+2. [Goals and Non-Goals](#2-goals-and-non-goals)
+3. [Reference Research and Findings](#3-reference-research-and-findings)
+4. [Design Principles](#4-design-principles)
+5. [Public API Proposal and Go Examples](#5-public-api-proposal-and-go-examples)
+6. [Functional Requirements and Acceptance Criteria](#6-functional-requirements-and-acceptance-criteria)
+7. [Custom Public Schema Library](#7-custom-public-schema-library)
+8. [Optional Zog Adapter](#8-optional-zog-adapter)
+9. [Routing Architecture and Lifecycle](#9-routing-architecture-and-lifecycle)
+10. [Middleware and Context](#10-middleware-and-context)
+11. [Error Handling](#11-error-handling)
+12. [OpenAPI Generation](#12-openapi-generation)
+13. [Scalar and Swagger Integration](#13-scalar-and-swagger-integration)
+14. [Performance and Benchmark Plan](#14-performance-and-benchmark-plan)
+15. [Edge Cases](#15-edge-cases)
+16. [Internal Architecture](#16-internal-architecture)
+17. [Proposed Package Structure](#17-proposed-package-structure)
+18. [MVP Scope and Implementation Order](#18-mvp-scope-and-implementation-order)
+19. [Future Enhancements](#19-future-enhancements)
+20. [Confirmed Decisions and Remaining Questions](#20-confirmed-decisions-and-remaining-questions)
+21. [Test and Acceptance Plan](#21-test-and-acceptance-plan)
+22. [References](#22-references)
+
+---
+
+## 1. Executive Summary
+
+Goflow is a server-side Go API framework on `net/http`. A developer declares a *procedure* (optional input schema, optional output schema, middleware, typed handler), attaches it to a route, and gets decoding, validation, error responses, and an OpenAPI document from that one declaration. The core module has no third-party dependencies.
+
+The main recommendations:
+
+1. **Require Go 1.27.** It is the first release with generic methods, which is what lets `Procedure().Input(s).Handler(typedFunc)` infer its types and stay one fluent chain. It is also the first release where `encoding/json/jsontext`, which the validator needs, is generally available. Approved ([Q1](#203-owner-approvals)).
+2. **Schemas are ordinary values, bound to Go types by the handler signature.** `Handler(func(*Context, UserInput) (UserOutput, error))` is checked by the compiler. Agreement between schema and struct is checked by reflection once, at finalisation, and startup fails on a mismatch. No code generation.
+3. **One validator, working on JSON tokens.** Input is validated before it is decoded, and output after it is encoded but before any byte is sent. The same compiled schema serves both directions and OpenAPI.
+4. **Do not rely on `encoding/json` v1 defaults for strictness.** Verified: `{"age":20,"AGE":5}` decodes to `Age == 5`, and `DisallowUnknownFields` accepts `AGE`. Validating one member and decoding another is a validation bypass. [Section 7.6](#76-decoding-pipeline-and-json-profile) closes it while staying inside the standard library.
+5. **Routes compile to an immutable per-method radix tree.** Precedence is static, then parameter, then wildcard, independent of registration order. The only synchronisation on the request path is one atomic pointer load.
+6. **OpenAPI 3.2.1** is the latest stable version. Constraints that JSON Schema cannot express appear as an `x-goflow-refinements` extension and as a diagnostic. They are never dropped silently.
+7. **Errors use RFC 9457 problem details**, with a stable `code` member and structured validation issues.
+8. **zog stays in a separate module.** The MVP ships only the boundary it plugs into.
+
+No performance claim is made anywhere in this document. [Section 14](#14-performance-and-benchmark-plan) defines how to measure.
+
+---
+
+## 2. Goals and Non-Goals
+
+### 2.1 Goals
+
+| ID | Goal |
+|---|---|
+| G1 | An oRPC-inspired, chainable procedure API that is idiomatic Go |
+| G2 | Handler input and output typed at compile time |
+| G3 | Validation follows from declaring a schema; nothing else has to be switched on |
+| G4 | `*Router` is a plain `http.Handler`; existing handlers and middleware plug in |
+| G5 | OpenAPI generated from the same registry that serves traffic |
+| G6 | Configuration mistakes fail at startup, not on a request |
+| G7 | Measured, reproducible performance with low per-request allocation |
+| G8 | Zero mandatory third-party dependencies in the core module |
+
+### 2.2 Non-goals for the MVP
+
+- Client SDK generation, or any client code.
+- TypeScript-style `z.infer`. Goflow does not derive Go types from runtime schema values.
+- Dynamic route registration.
+- Replacing every feature of a general web framework: templates, sessions, static files, WebSockets, and uploads are out.
+- Codecs other than JSON for procedures. Raw handlers may write anything.
+- Bundled documentation UI assets.
+- fasthttp support.
+
+---
+
+## 3. Reference Research and Findings
+
+Exact pages, source files, and commits are listed in [Section 22](#22-references). This section records what was verified, and separately what Goflow takes from it.
+
+### 3.1 oRPC
+
+The repository's main branch documents the v2 beta (`2.0.0-beta.55`); the latest stable release is v1.17.4. The findings come from the v2 documentation and may differ from v1.
+
+| Verified behaviour | Lesson for Goflow |
+|---|---|
+| `.handler` is the only required step. `.input`, `.output`, `.use`, `.errors`, and `.meta` are optional. | Same shape: `Procedure()…Handler(fn)`. |
+| "Each modification to a builder creates a completely new instance", so a base procedure can be extended safely. | `ProcedureBuilder` is an immutable value. |
+| Middleware calls `next`, can add context, and can run between input schemas, where it also sees raw unvalidated fields. The docs carry a danger notice about this. | Goflow procedure middleware runs before decoding and never sees half-validated input. |
+| `.input` may be called several times and results are merged. | Not adopted. A second `.Input` is a definition error. Use `ObjectSchema.Extend`. |
+| OpenAPI "compact" mode merges path parameters with the query or the body depending on the method; "detailed" mode separates `params`, `query`, `headers`, and `body`. | Goflow has one flat input struct. Each field has exactly one source, so nothing is merged and collisions are impossible ([Section 7.5](#75-input-sources)). |
+| `ORPCError` has `code`, `message`, `data`. `message` and `data` go to the client. Unknown errors become `INTERNAL_SERVER_ERROR`. Input validation failure is `BAD_REQUEST` (400). | Same split between public and internal data. Goflow uses 422 for schema failures ([Section 11.3](#113-status-and-code-table)). |
+| The generator emits 3.2, 3.1, or 3.0 and defaults to `3.2.0`. | Targeting 3.2 has precedent. |
+
+**Limits of the comparison.** oRPC middleware types accumulate context through TypeScript inference. Go cannot express that. Goflow uses typed context keys instead ([Section 10.4](#104-request-scoped-values)).
+
+### 3.2 Fiber
+
+| Verified behaviour | Lesson for Goflow |
+|---|---|
+| Routes match in **registration order**, first match wins; docs advise placing fixed paths before parameterised ones. | Not adopted. Order dependence makes correctness depend on file layout. |
+| Groups are "virtual": prefixes are flattened and handlers run in declaration order. | Adopt flattening. Middleware is resolved at finalisation. |
+| By default routing ignores case and a trailing slash (`CaseSensitive` and `StrictRouting` change that). | Goflow is case-sensitive and strict. One URL, one route. |
+| A path that exists for another method gives 405 with `Allow`. | Adopt. RFC 9110 requires `Allow` on 405. |
+| An encoded slash never splits a segment. | Adopt. |
+| Built on fasthttp. Values from `fiber.Ctx` are "**not** immutable by default and **will** be reused across requests". | Goflow does not pool its context ([Section 10.3](#103-context-lifetime-and-concurrency)). |
+| Routes are bucketed per method by a hash of the first three path characters, then scanned. | Not adopted: scan order is what makes registration order matter. |
+
+**Limits.** Fiber does not serve through `net/http`, so benchmark comparisons with it measure two HTTP stacks as well as two routers. [Section 14.3](#143-baselines) handles this.
+
+### 3.3 bunrouter
+
+| Verified behaviour | Lesson for Goflow |
+|---|---|
+| Priority is static, then named (`:id`), then wildcard (`*path`), and "does not depend on routes definition order". | Adopt. |
+| Radix tree with shared prefixes and a first-byte index table. A node stores handlers per method. Lookup backtracks when a more specific branch has no handler. | Adopt the technique; keep one tree per method. |
+| Parameter names are stored per route, not per node, so routes may name the same position differently. | Partly adopt. OpenAPI forbids two templates that differ only in names, so Goflow rejects that case ([Section 9.4](#94-conflicts)). |
+| `Handle` takes a mutex, but `lookup` reads the tree without one. Registration after serving is unsynchronised and not prevented. | Freeze the table and reject late registration. |
+| Matching uses `URL.RawPath` when set. | Adopt, with explicit segment decoding ([Section 9.5](#95-path-normalisation-and-decoding)). |
+| Missing or extra trailing slashes and unclean paths redirect with 301. | Not adopted. A 301 lets clients change `POST` to `GET`. |
+| Duplicate routes panic at registration. | Goflow collects all errors and returns them together from `Finalize`. |
+| Middleware is `func(next HandlerFunc) HandlerFunc`, and `Use` returns a new group. | Adopt the function type. |
+
+### 3.4 zog and ZSS
+
+MIT licence. zog's main branch (commit `2434a9a`) is ahead of the latest release and changes the API. The table says which is meant; **the adapter design targets the release, v0.24.0**.
+
+| Verified behaviour | Consequence |
+|---|---|
+| v0.24.0: `z.Struct(z.Shape{…})` returns a non-generic `*StructSchema` whose destination is checked at run time. | The adapter takes the Go type as a type argument. |
+| Main branch, unreleased: a generic `StructSchema[T]` built from generated shapes, and `DynamicStructSchema` for the old form. | A coming zog release will break the adapter's signature. Pin the version. |
+| `ZogSchema` has unexported methods. | Goflow can hold and call zog schemas but cannot implement or walk one. |
+| `Parse(data, &dest)` coerces and fills a Go value. `Validate(&value)` checks an existing one and treats zero values as missing for required fields. | Input uses `Parse`; output uses `Validate`, with a documented zero-value caveat. |
+| Fields are optional by default per zog's design notes. | Opposite of Goflow, where fields are required by default. |
+| `Strict()` rejects unknown keys, and only while parsing. | The adapter cannot make a zog schema strict by itself. |
+| ZSS is an intermediate representation. Its documentation marks it **experimental** and "subject to breaking changes"; only version `0.0.1` exists. | Goflow must not adopt ZSS as its own format. |
+| ZSS converts to JSON Schema draft 2020-12 through `pkgs/zss/jsonschema`. | The adapter can produce OpenAPI schemas from it. |
+| Probe: `z.Int()` converts to `"type":"number"`; `(?i)` stays in an emitted `pattern`; a custom `TestFunc` is **silently absent** from the output. | Lossy mappings that must be reported ([Section 8.4](#84-unsupported-and-lossy-mappings)). |
+| The module file of v0.24.0 lists three direct requirements: `jsonschema-go`, `testify`, and `golang.org/x/exp`. | Must stay out of the core dependency graph. |
+
+**Lesson from ZSS.** A schema should have an inspectable description separate from its executor. Goflow does this with one internal definition tree that feeds the validator, the binder, and OpenAPI.
+
+### 3.5 Zod
+
+| Verified behaviour | Lesson for Goflow |
+|---|---|
+| Immutable schemas composed by chaining; `.extend`, `.pick`, `.omit`, `.partial`. | Adopt `Extend`, `Pick`, and `Omit`. `Partial` is later. |
+| `z.object` is separate from `z.strictObject` and `z.looseObject`. | Goflow objects are strict by default; `AllowUnknown()` opts out. |
+| Optional, nullable, and nullish are distinct. | Adopt the distinction ([Section 7.4](#74-optional-nullable-and-default)). |
+| All checks run and accumulate; refinements are skipped once a non-continuable issue (such as a wrong type) has occurred. `path` places an issue on a field. | Adopt all three. |
+| `toJSONSchema` **throws** by default on unrepresentable types, and supports input and output variants. | Report rather than omit. Goflow reports by default and offers a strict mode. |
+
+**Limits.** Zod's default email pattern uses lookahead. Verified: Go's RE2 engine rejects `(?!`. Goflow needs its own pattern.
+
+### 3.6 OpenAPI
+
+The OpenAPI Initiative's publications page lists **v3.2.1** (released 2026-09-10) as the newest version, and `spec.openapis.org/oas/latest.html` serves it. Relevant rules, all verified in the text:
+
+- Patch versions do not change the feature set.
+- "Templated paths with the same hierarchy but different templated names MUST NOT exist as they are identical."
+- A path parameter value must not contain an unescaped `/`. A Goflow wildcard route is therefore not fully representable.
+- `operationId` must be unique and is case-sensitive.
+- Schema Objects use JSON Schema draft 2020-12. There is no `nullable` keyword; null is a type.
+- JSON Schema treats `1` and `1.0` as the same integer.
+- `format` is an annotation and is not validated by default.
+- 3.2 adds a `query` operation field and `additionalOperations` for other methods.
+
+### 3.7 Scalar and Swagger UI
+
+- Scalar's documentation and parser list OpenAPI 3.2, 3.1, 3.0, and Swagger 2.0. A page needs one script and `Scalar.createApiReference(selector, { url })`.
+- Swagger UI's compatibility table lists 3.2.0 from v5.32.0. Its source accepts any `3.2.x` version string, so `3.2.1` is recognised even though the table does not mention it.
+- Both load the document from the browser, so CORS applies when origins differ. Scalar's example routes requests through `proxy.scalar.com`; that sends API traffic to a third party.
+
+### 3.8 Go language and standard library
+
+| Verified fact | Effect |
+|---|---|
+| Go 1.27 "now supports generic methods". Interface methods still cannot declare type parameters. | `Handler[I, O]` can be a method. No public interface may rely on a generic method. |
+| `encoding/json/v2` and `encoding/json/jsontext` are generally available in 1.27, and `encoding/json` is implemented on top of v2. | The validator can use a standard-library tokenizer. |
+| Building with `GOEXPERIMENT=nojsonv2` removes both packages (probed). | Goflow does not build with that opt-out. Document it. |
+| v1 matches member names case-insensitively, accepts duplicate names, and encodes nil slices as `null`. | See the JSON profile in [Section 7.6](#76-decoding-pipeline-and-json-profile). |
+| `ServeMux` supports methods, `{name}` and `{name...}`, most-specific-wins precedence, and segment-by-segment decoding. `GET` patterns also match `HEAD`. It panics on conflicts and redirects unclean paths. | Its precedence and decoding are good models. [Section 9.2](#92-alternatives-considered) explains why it is not reused. |
+| Go supports each major release until there are two newer ones. | After Go 1.28 ships, 1.27 will be the oldest supported release. |
+| "Except for reading the body, handlers should not modify the provided Request." | Goflow replaces the request through `WithContext`; it does not mutate it. |
+
+---
+
+## 4. Design Principles
+
+1. **Fail at startup.** Conflicts, bad patterns, and schema/type mismatches are finalisation errors, reported together.
+2. **Compile once.** Middleware chains, schemas, and OpenAPI are built during finalisation. Requests only read them.
+3. **One source of truth.** The registry that serves requests also generates the documentation.
+4. **Strict by default, explicit to relax.** Unknown fields, path case, and trailing slashes.
+5. **The compiler checks what it can; finalisation checks the rest.** No gap is left for request time.
+6. **Public errors are designed, internal errors are logged.** An unrecognised error never reaches a client.
+7. **Standard library first.** `http.Handler`, `context.Context`, `log/slog`, `encoding/json`.
+8. **Small public surface.** Everything replaceable lives in `internal/`.
+9. **Correctness before benchmark numbers.** Where they conflict, record the cost and keep the behaviour.
+
+| Convenience | Cost | Position |
+|---|---|---|
+| One validator for both directions | Input is scanned, then decoded; output is encoded, then scanned | Accepted. The simplest design that cannot disagree with the wire format. |
+| Untyped schema values | Schema/struct mismatch appears at startup, not at compile time | Accepted. Avoids code generation and repeated type parameters. |
+| No context pooling | At least one allocation per request | Accepted. Reuse bugs are worse. Revisit only with evidence. |
+
+---
+## 5. Public API Proposal and Go Examples
+
+> Everything in this section is a proposal. The declarations omit bodies.
+
+### 5.1 How types flow
+
+```text
+ .Input(schema)      describes the wire format; validates it
+        │
+        ▼
+ .Handler(func(ctx *Context, in UserInput) (UserOutput, error))
+        │            └── I and O inferred by the compiler
+        ▼
+ Finalize()          checks schema fields against UserInput / UserOutput
+```
+
+| Mistake | Caught by |
+|---|---|
+| Handler reads a field that does not exist | Compiler |
+| Handler returns the wrong type | Compiler |
+| A value that is not a handler or endpoint is passed to `GET` | Compiler (`RouteTarget` constraint) |
+| Schema declares `age`, struct has no `age` | `Finalize` |
+| Schema says string, struct field is `int` | `Finalize` |
+| Route has `:id`, input schema has no `id` | `Finalize` |
+
+Generics are used in four places only: `ProcedureBuilder.Handler`, route registration, context keys, and object refinements. After finalisation, the generic code is one closure per endpoint; the router itself is not generic.
+
+### 5.2 Router and groups
+
+<!-- api -->
+```go
+// HandlerFunc is a raw handler. A returned error goes to the error pipeline.
+type HandlerFunc func(ctx *Context) error
+
+// Middleware wraps a handler. It is applied once, during Finalize.
+type Middleware func(next HandlerFunc) HandlerFunc
+
+// RouteTarget is what can be attached to a route.
+type RouteTarget interface {
+	func(*Context) error | HandlerFunc | *Endpoint
+}
+
+// New creates a Router. Invalid options are reported by Finalize.
+func New(opts ...Option) *Router
+
+// Finalize compiles, validates, and freezes the router. It is idempotent.
+func (r *Router) Finalize() error
+
+// ServeHTTP implements http.Handler.
+func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request)
+
+// OpenAPI returns the generated document. It finalises the router if needed.
+func (r *Router) OpenAPI() ([]byte, error)
+
+// Routes lists compiled routes in a stable order.
+func (r *Router) Routes() []RouteInfo
+
+// Diagnostics lists non-fatal findings from Finalize.
+func (r *Router) Diagnostics() []Diagnostic
+
+func (g *RouteGroup) Group(prefix string, mw ...Middleware) *RouteGroup
+func (g *RouteGroup) Use(mw ...Middleware)
+
+func (g *RouteGroup) Handle[T RouteTarget](method, path string, target T, opts ...RouteOption)
+func (g *RouteGroup) GET[T RouteTarget](path string, target T, opts ...RouteOption)
+func (g *RouteGroup) POST[T RouteTarget](path string, target T, opts ...RouteOption)
+func (g *RouteGroup) PUT[T RouteTarget](path string, target T, opts ...RouteOption)
+func (g *RouteGroup) PATCH[T RouteTarget](path string, target T, opts ...RouteOption)
+func (g *RouteGroup) DELETE[T RouteTarget](path string, target T, opts ...RouteOption)
+func (g *RouteGroup) HEAD[T RouteTarget](path string, target T, opts ...RouteOption)
+func (g *RouteGroup) OPTIONS[T RouteTarget](path string, target T, opts ...RouteOption)
+
+// Route options.
+func With(mw ...Middleware) RouteOption
+func MaxBodyBytes(n int64) RouteOption
+func Hidden() RouteOption
+
+// Adapters for net/http.
+func FromHTTP(h http.Handler) HandlerFunc
+func WrapHTTP(mw func(http.Handler) http.Handler) Middleware
+```
+
+`Router` embeds `RouteGroup`, so all registration methods are available on it. The group type is called `RouteGroup` because an embedded field named `Group` would hide the `Group` method.
+
+### 5.3 Router options
+
+<!-- api -->
+```go
+func WithOpenAPI(cfg OpenAPIConfig) Option
+func WithMaxBodyBytes(n int64) Option
+func WithLogger(l *slog.Logger) Option
+func WithErrorMapper(fn func(err error) *Error) Option
+func WithErrorHandler(fn func(ctx *Context, e *Error)) Option
+func WithErrorHook(fn func(ctx *Context, ev ErrorEvent)) Option
+func WithCodec(c Codec) Option
+
+// Codec is the JSON boundary. Decode receives input that already passed
+// validation when an input schema is declared.
+type Codec interface {
+	Encode(w io.Writer, v any) error
+	Decode(data []byte, v any) error
+}
+```
+
+| Option | Default |
+|---|---|
+| Body limit | 1 MiB; 0 or a negative value is a configuration error |
+| Logger | `slog.Default()` |
+| Codec | Standard library with the profile in [Section 7.6](#76-decoding-pipeline-and-json-profile) |
+| OpenAPI endpoint | Not served until a path is configured |
+
+### 5.4 Procedures
+
+<!-- api -->
+```go
+// None marks "no input" or "no output" in a procedure handler.
+type None struct{}
+
+// Procedure starts a definition. ProcedureBuilder is an immutable value:
+// every method returns a modified copy.
+func Procedure() ProcedureBuilder
+
+func (b ProcedureBuilder) Use(mw ...Middleware) ProcedureBuilder
+func (b ProcedureBuilder) Input(s Schema) ProcedureBuilder
+func (b ProcedureBuilder) Output(s Schema, opts ...OutputOption) ProcedureBuilder
+func (b ProcedureBuilder) Status(code int) ProcedureBuilder
+func (b ProcedureBuilder) Errors(errs ...*Error) ProcedureBuilder
+func (b ProcedureBuilder) Summary(s string) ProcedureBuilder
+func (b ProcedureBuilder) Description(s string) ProcedureBuilder
+func (b ProcedureBuilder) Tags(tags ...string) ProcedureBuilder
+func (b ProcedureBuilder) OperationID(id string) ProcedureBuilder
+func (b ProcedureBuilder) Deprecated() ProcedureBuilder
+func (b ProcedureBuilder) Security(schemes ...string) ProcedureBuilder
+
+// Handler ends the chain. I and O are inferred from fn.
+func (b ProcedureBuilder) Handler[I, O any](fn func(ctx *Context, in I) (O, error)) *Endpoint
+
+// DocumentOnly publishes an output schema without validating against it.
+func DocumentOnly() OutputOption
+```
+
+An `*Endpoint` is immutable and may be registered on several routes.
+
+**Behaviour matrix**
+
+| Input schema | `I` | What happens before the handler |
+|---|---|---|
+| Declared | struct or other bindable type | Collect sources, validate, decode |
+| None | `None` | Body is not read; nothing is decoded |
+| None | any other type | Body is decoded with the codec; **no schema validation**. Malformed JSON and an empty body are still a 400. Unknown members are ignored. Path and query values are read through `ctx`. |
+| Declared | `None` | Finalisation error |
+
+| Output schema | `O` | What happens after the handler |
+|---|---|---|
+| Declared | any bindable type | Encode to a buffer, validate the buffer, then send |
+| Declared with `DocumentOnly()` | any bindable type | Encode and send; schema appears in OpenAPI only |
+| None | `None` | 204 with no body |
+| None | any other type | Encode and send; no validation |
+| Declared | `None` | Finalisation error |
+
+The default success status is 200, or 204 when `O` is `None`. `Status` accepts 200–299. A status of 204 or 205 with a non-`None` output is a finalisation error.
+
+`DocumentOnly` exists for one case: an endpoint whose contract must be published but whose measured validation cost is unacceptable. Presence of `.Output(schema)` alone always means "validate".
+
+### 5.5 Context
+
+<!-- api -->
+```go
+func (c *Context) Request() *http.Request
+func (c *Context) Writer() http.ResponseWriter
+func (c *Context) Context() context.Context
+func (c *Context) SetContext(ctx context.Context)
+
+func (c *Context) Param(name string) string
+func (c *Context) Query(name string) string
+func (c *Context) QueryValues() url.Values
+func (c *Context) Header(name string) string
+func (c *Context) RoutePattern() string
+
+// Body reads the remaining body, bounded by the body limit, and caches it.
+func (c *Context) Body() ([]byte, error)
+
+// BindJSON decodes the body without schema validation.
+func (c *Context) BindJSON(dst any) error
+
+func (c *Context) SetHeader(name, value string)
+func (c *Context) AddHeader(name, value string)
+func (c *Context) JSON(status int, v any) error
+func (c *Context) Text(status int, s string) error
+func (c *Context) Bytes(status int, contentType string, b []byte) error
+func (c *Context) NoContent() error
+
+// Committed reports whether the status line has been sent.
+func (c *Context) Committed() bool
+
+// Status returns the committed status, or 0.
+func (c *Context) Status() int
+
+// Key is a typed key for request-scoped values.
+func NewKey[T any](name string) *Key[T]
+func (k *Key[T]) Set(c *Context, v T)
+func (k *Key[T]) Get(c *Context) (v T, ok bool)
+```
+
+### 5.6 Schemas
+
+The capability list and semantics are in [Section 7](#7-custom-public-schema-library).
+
+<!-- api -->
+```go
+// Schema is implemented only by types in this package. Other libraries
+// connect through External.
+type Schema interface {
+	definition() *definition
+}
+
+func String() *StringSchema
+func Int() *IntSchema
+func Number() *NumberSchema
+func Bool() *BoolSchema
+func Object(fields ...FieldDef) *ObjectSchema
+func Array(items Schema) *ArraySchema
+func Lazy(fn func() Schema) *LazySchema
+func External(s ExternalSchema) *ExternalRef
+
+// Field declares an object member. Fields are required unless the schema
+// is Optional or has a Default.
+func Field(name string, s Schema, opts ...FieldOption) FieldDef
+func FromPath() FieldOption
+func FromQuery() FieldOption
+func FromHeader(name string) FieldOption
+func FromBody() FieldOption
+
+func (s *StringSchema) Min(n int) *StringSchema
+func (s *StringSchema) Max(n int) *StringSchema
+func (s *StringSchema) Pattern(re string) *StringSchema
+func (s *StringSchema) Enum(values ...string) *StringSchema
+func (s *StringSchema) Email() *StringSchema
+func (s *StringSchema) UUID() *StringSchema
+func (s *StringSchema) URI() *StringSchema
+func (s *StringSchema) Date() *StringSchema
+func (s *StringSchema) DateTime() *StringSchema
+func (s *StringSchema) Default(v string) *StringSchema
+func (s *StringSchema) Refine(name string, fn func(v string) error) *StringSchema
+
+func (s *IntSchema) Min(n int64) *IntSchema
+func (s *IntSchema) Max(n int64) *IntSchema
+func (s *IntSchema) MultipleOf(n int64) *IntSchema
+func (s *IntSchema) Enum(values ...int64) *IntSchema
+func (s *IntSchema) Default(v int64) *IntSchema
+func (s *IntSchema) Refine(name string, fn func(v int64) error) *IntSchema
+
+func (s *NumberSchema) Min(n float64) *NumberSchema
+func (s *NumberSchema) Max(n float64) *NumberSchema
+func (s *NumberSchema) GreaterThan(n float64) *NumberSchema
+func (s *NumberSchema) LessThan(n float64) *NumberSchema
+func (s *NumberSchema) Default(v float64) *NumberSchema
+func (s *NumberSchema) Refine(name string, fn func(v float64) error) *NumberSchema
+
+func (s *BoolSchema) Default(v bool) *BoolSchema
+
+func (s *ArraySchema) Min(n int) *ArraySchema
+func (s *ArraySchema) Max(n int) *ArraySchema
+
+func (s *ObjectSchema) AllowUnknown() *ObjectSchema
+func (s *ObjectSchema) Extend(fields ...FieldDef) *ObjectSchema
+func (s *ObjectSchema) Pick(names ...string) *ObjectSchema
+func (s *ObjectSchema) Omit(names ...string) *ObjectSchema
+func (s *ObjectSchema) Refine[T any](name string, fn func(v T) error) *ObjectSchema
+
+// FieldError places a refinement failure on one field of the object.
+func FieldError(field, message string) error
+```
+
+Every schema type also has the following methods, each returning its own concrete type so that chains keep working. `StringSchema` is shown:
+
+<!-- api -->
+```go
+func (s *StringSchema) Optional() *StringSchema
+func (s *StringSchema) Nullable() *StringSchema
+func (s *StringSchema) Describe(text string) *StringSchema
+func (s *StringSchema) Example(v any) *StringSchema
+func (s *StringSchema) Named(component string) *StringSchema
+```
+
+A schema can also be used without HTTP, which is how the library is unit-tested and reused:
+
+<!-- api -->
+```go
+// Compile checks s against T and returns a reusable, concurrency-safe validator.
+func Compile[T any](s Schema) (*Validator[T], error)
+func (v *Validator[T]) Parse(data []byte) (T, error)
+func (v *Validator[T]) Validate(value T) error
+```
+
+### 5.7 Errors
+
+<!-- api -->
+```go
+// Error is a client-safe error. Everything except the cause may be sent.
+type Error struct {
+	Status  int
+	Code    string
+	Message string
+	Details any
+	Issues  []Issue
+	cause   error
+}
+
+func NewError(status int, code, message string) *Error
+func (e *Error) Error() string
+func (e *Error) Unwrap() error
+
+// Is matches errors with the same Code, so copies match their sentinel.
+func (e *Error) Is(target error) bool
+
+// WithCause and WithDetails return copies; package-level sentinels are safe.
+func (e *Error) WithCause(err error) *Error
+func (e *Error) WithDetails(v any) *Error
+
+// Issue is one validation failure.
+type Issue struct {
+	In      string         `json:"in"`
+	Pointer string         `json:"pointer"`
+	Code    string         `json:"code"`
+	Detail  string         `json:"detail"`
+	Params  map[string]any `json:"params,omitempty"`
+}
+
+// ErrorEvent is passed to the error hook. It is for servers, not clients.
+type ErrorEvent struct {
+	Err       error
+	Public    *Error
+	Panic     any
+	Stack     []byte
+	Committed bool
+}
+
+// ErrFinalized is the panic value cause when a route is added too late.
+var ErrFinalized = errors.New("goflow: router is finalized")
+```
+
+### 5.8 OpenAPI configuration
+
+<!-- api -->
+```go
+type OpenAPIConfig struct {
+	Path            string // for example "/openapi.json"; empty means not served
+	Title           string
+	Version         string
+	Description     string
+	Servers         []string
+	SecuritySchemes map[string]SecurityScheme
+	Security        []string // default requirement for every operation
+	Strict          bool     // turn generation limitations into Finalize errors
+}
+
+type SecurityScheme struct {
+	Type         string // "http", "apiKey", "oauth2", "openIdConnect", "mutualTLS"
+	Scheme       string
+	BearerFormat string
+	In           string
+	Name         string
+	OpenIDURL    string
+	Description  string
+}
+
+type RouteInfo struct {
+	Method      string
+	Pattern     string
+	OperationID string
+}
+
+type Diagnostic struct {
+	Code    string
+	Route   string
+	Pointer string
+	Message string
+}
+```
+
+OAuth 2.0 flow objects are not modelled in the MVP. `Type: "oauth2"` is a finalisation error that says so; `openIdConnect` and `http` bearer cover most cases.
+
+### 5.9 Example: a complete service
+
+**Schemas and types**
+
+<!-- example: users/schemas.go -->
+```go
+package main
+
+import (
+	"errors"
+	"strings"
+
+	"github.com/RajaARK99/goflow"
+)
+
+type Role string
+
+type CreateUserInput struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+	Age   *int   `json:"age,omitempty"`
+	Role  Role   `json:"role"`
+}
+
+type GetUserInput struct {
+	ID      int64  `json:"id"`
+	Expand  bool   `json:"expand"`
+	TraceID string `json:"traceId"`
+}
+
+type User struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+	Age   *int   `json:"age,omitempty"`
+	Role  Role   `json:"role"`
+}
+
+var (
+	RoleSchema = goflow.String().Enum("admin", "member").Named("Role")
+
+	CreateUserSchema = goflow.Object(
+		goflow.Field("name", goflow.String().Min(2).Max(100).Refine("not_blank", notBlank)),
+		goflow.Field("email", goflow.String().Email()),
+		goflow.Field("age", goflow.Int().Min(18).Max(150).Optional()),
+		goflow.Field("role", RoleSchema.Default("member")),
+	).Named("CreateUser")
+
+	// id comes from the path because the route declares :id. expand comes
+	// from the query because the method is GET.
+	GetUserSchema = goflow.Object(
+		goflow.Field("id", goflow.Int().Min(1)),
+		goflow.Field("expand", goflow.Bool().Default(false)),
+		goflow.Field("traceId", goflow.String().Default(""), goflow.FromHeader("X-Trace-Id")),
+	)
+
+	UserSchema = goflow.Object(
+		goflow.Field("id", goflow.Int()),
+		goflow.Field("name", goflow.String()),
+		goflow.Field("email", goflow.String().Email()),
+		goflow.Field("age", goflow.Int().Optional()),
+		goflow.Field("role", RoleSchema),
+	).Named("User")
+)
+
+func notBlank(v string) error {
+	if strings.TrimSpace(v) == "" {
+		return errors.New("must not be blank")
+	}
+	return nil
+}
+```
+
+**Procedures**
+
+<!-- example: users/procedures.go -->
+```go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/RajaARK99/goflow"
+)
+
+var errNoRows = errors.New("no rows")
+
+// Store is defined by its consumer.
+type Store interface {
+	User(ctx context.Context, id int64) (User, error)
+	Create(ctx context.Context, in CreateUserInput) (User, error)
+	Delete(ctx context.Context, id int64) error
+}
+
+type Principal struct{ Subject string }
+
+var (
+	principalKey = goflow.NewKey[Principal]("principal")
+
+	ErrUserNotFound = goflow.NewError(http.StatusNotFound, "user_not_found", "User not found")
+	ErrUnauthorized = goflow.NewError(http.StatusUnauthorized, "unauthorized", "Authentication required")
+)
+
+func requireAuth(next goflow.HandlerFunc) goflow.HandlerFunc {
+	return func(ctx *goflow.Context) error {
+		token, ok := strings.CutPrefix(ctx.Header("Authorization"), "Bearer ")
+		if !ok || token == "" {
+			return ErrUnauthorized
+		}
+		// A real application verifies the token here.
+		principalKey.Set(ctx, Principal{Subject: token})
+		return next(ctx)
+	}
+}
+
+// authed is a reusable base. Builders are immutable, so extending it is safe.
+var authed = goflow.Procedure().
+	Use(requireAuth).
+	Security("bearerAuth").
+	Errors(ErrUnauthorized)
+
+// Input and output schemas: both validated.
+func getUser(store Store) *goflow.Endpoint {
+	return authed.
+		Input(GetUserSchema).
+		Output(UserSchema).
+		Errors(ErrUserNotFound).
+		Summary("Get a user").
+		OperationID("getUser").
+		Handler(func(ctx *goflow.Context, in GetUserInput) (User, error) {
+			u, err := store.User(ctx.Context(), in.ID)
+			if errors.Is(err, errNoRows) {
+				return User{}, ErrUserNotFound.WithCause(err)
+			}
+			if err != nil {
+				return User{}, fmt.Errorf("load user %d: %w", in.ID, err)
+			}
+			return u, nil
+		})
+}
+
+// Input schema only: the result is encoded without validation.
+func createUser(store Store) *goflow.Endpoint {
+	return authed.
+		Input(CreateUserSchema).
+		Status(http.StatusCreated).
+		Handler(func(ctx *goflow.Context, in CreateUserInput) (User, error) {
+			return store.Create(ctx.Context(), in)
+		})
+}
+
+// No schemas: raw access to the parameter, no body in either direction.
+func deleteUser(store Store) *goflow.Endpoint {
+	return authed.Handler(func(ctx *goflow.Context, _ goflow.None) (goflow.None, error) {
+		var id int64
+		if _, err := fmt.Sscan(ctx.Param("id"), &id); err != nil {
+			return goflow.None{}, ErrUserNotFound.WithCause(err)
+		}
+		return goflow.None{}, store.Delete(ctx.Context(), id)
+	})
+}
+```
+
+**Wiring**
+
+<!-- example: users/main.go -->
+```go
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"time"
+
+	"github.com/RajaARK99/goflow"
+)
+
+func newAPI(store Store, logger *slog.Logger) (*goflow.Router, error) {
+	api := goflow.New(
+		goflow.WithLogger(logger),
+		goflow.WithOpenAPI(goflow.OpenAPIConfig{
+			Path:    "/openapi.json",
+			Title:   "Users API",
+			Version: "1.0.0",
+			SecuritySchemes: map[string]goflow.SecurityScheme{
+				"bearerAuth": {Type: "http", Scheme: "bearer"},
+			},
+		}),
+	)
+	api.Use(accessLog(logger))
+
+	api.GET("/health", func(ctx *goflow.Context) error {
+		return ctx.JSON(http.StatusOK, map[string]string{"status": "ok"})
+	}, goflow.Hidden())
+
+	users := api.Group("/users")
+	users.GET("/:id", getUser(store))
+	users.POST("/", createUser(store), goflow.MaxBodyBytes(64<<10))
+	users.DELETE("/:id", deleteUser(store))
+
+	// Conflicts and schema/type mismatches surface here, before listening.
+	if err := api.Finalize(); err != nil {
+		return nil, err
+	}
+	return api, nil
+}
+
+func accessLog(logger *slog.Logger) goflow.Middleware {
+	return func(next goflow.HandlerFunc) goflow.HandlerFunc {
+		return func(ctx *goflow.Context) error {
+			start := time.Now()
+			err := next(ctx)
+			logger.InfoContext(ctx.Context(), "request",
+				"method", ctx.Request().Method,
+				"route", ctx.RoutePattern(),
+				"elapsed", time.Since(start),
+				"failed", err != nil)
+			return err
+		}
+	}
+}
+
+func run(ctx context.Context, store Store) error {
+	api, err := newAPI(store, slog.Default())
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Addr:              ":8080",
+		Handler:           api,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdown)
+	}()
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := run(ctx, newMemoryStore()); err != nil {
+		slog.Error("server stopped", "error", err)
+		os.Exit(1)
+	}
+}
+```
+
+### 5.10 Example: using Goflow with existing `net/http` code
+
+<!-- example: interop/main.go -->
+```go
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/RajaARK99/goflow"
+)
+
+// securityHeaders is ordinary net/http middleware.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// deadline limits the time a request may spend in the handler.
+func deadline(d time.Duration) goflow.Middleware {
+	return func(next goflow.HandlerFunc) goflow.HandlerFunc {
+		return func(ctx *goflow.Context) error {
+			c, cancel := context.WithTimeout(ctx.Context(), d)
+			defer cancel()
+			ctx.SetContext(c)
+			return next(ctx)
+		}
+	}
+}
+
+func main() {
+	api := goflow.New()
+	api.Use(goflow.WrapHTTP(securityHeaders)) // inside Goflow
+	api.Use(deadline(10 * time.Second))
+
+	// An existing handler becomes a route; path parameters are also
+	// available to it through r.PathValue.
+	legacy := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("report " + r.PathValue("id")))
+	})
+	api.GET("/reports/:id", goflow.FromHTTP(legacy))
+
+	if err := api.Finalize(); err != nil {
+		log.Fatal(err)
+	}
+
+	// The router is an http.Handler, so it can sit next to other handlers
+	// and inside any standard middleware.
+	mux := http.NewServeMux()
+	mux.Handle("/v1/", http.StripPrefix("/v1", api))
+	mux.Handle("/", http.FileServer(http.Dir("public")))
+	log.Fatal(http.ListenAndServe(":8080", securityHeaders(mux)))
+}
+```
+
+### 5.11 Example: composition, refinement, and recursion
+
+<!-- example: advanced/main.go -->
+```go
+package main
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/RajaARK99/goflow"
+)
+
+type Booking struct {
+	StartsAt time.Time `json:"startsAt"`
+	EndsAt   time.Time `json:"endsAt"`
+	Note     *string   `json:"note"`
+}
+
+type Category struct {
+	Name     string     `json:"name"`
+	Children []Category `json:"children"`
+}
+
+var BookingSchema = goflow.Object(
+	goflow.Field("startsAt", goflow.String().DateTime()),
+	goflow.Field("endsAt", goflow.String().DateTime()),
+	goflow.Field("note", goflow.String().Max(500).Nullable()),
+).Refine("ends_after_start", func(b Booking) error {
+	if !b.EndsAt.After(b.StartsAt) {
+		return goflow.FieldError("endsAt", "must be after startsAt")
+	}
+	return nil
+})
+
+// Lazy breaks the initialisation cycle. Recursive schemas must be Named.
+func categorySchema() goflow.Schema { return CategorySchema }
+
+var CategorySchema *goflow.ObjectSchema
+
+func init() {
+	CategorySchema = goflow.Object(
+		goflow.Field("name", goflow.String().Min(1)),
+		goflow.Field("children", goflow.Array(goflow.Lazy(categorySchema)).Max(50)),
+	).Named("Category")
+}
+
+func main() {
+	v, err := goflow.Compile[Booking](BookingSchema)
+	if err != nil {
+		panic(err)
+	}
+	b, err := v.Parse([]byte(`{"startsAt":"2027-01-01T10:00:00Z","endsAt":"2027-01-01T11:00:00Z","note":null}`))
+	fmt.Println(b.EndsAt, err)
+}
+```
+
+---
+## 6. Functional Requirements and Acceptance Criteria
+
+Every criterion is written so that one automated test can decide it. All requirements are MVP unless marked otherwise. "Issue" means an entry in the `errors` array of the error response.
+
+### 6.1 `net/http` integration
+
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| HTTP-1 | `*Router` implements `http.Handler` | `var _ http.Handler = (*Router)(nil)` compiles. The same router serves through `httptest.Server` over HTTP/1.1 and HTTP/2 |
+| HTTP-2 | Existing handlers can be routes | `FromHTTP(h)` on `/r/:id` calls `h` with the server's writer semantics, and `r.PathValue("id")` returns the decoded value |
+| HTTP-3 | Standard middleware works inside Goflow | With `WrapHTTP(m)`: headers set by `m` before `next` reach the client; a request replaced by `m` is what `ctx.Request()` returns; if `m` does not call `next`, the handler does not run |
+| HTTP-4 | `http.ResponseController` works | `http.NewResponseController(ctx.Writer()).Flush()` succeeds against `httptest.Server` |
+| HTTP-5 | The core module has no dependencies | `go list -m all` in the core module prints exactly one line |
+
+### 6.2 Lifecycle
+
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| LC-1 | `Finalize` reports all problems at once | A router with a duplicate route, an invalid pattern, and a schema/type mismatch returns one error whose text names all three, with their routes |
+| LC-2 | `Finalize` is idempotent | A second call returns the same result, and the route table pointer is unchanged |
+| LC-3 | Serving finalises automatically | A router passed to `httptest.Server` without `Finalize` serves its first request correctly. 100 concurrent first requests trigger exactly one compilation, with no race reported |
+| LC-4 | Failed finalisation is not hidden | When automatic finalisation fails, every request gets a 500 envelope with code `internal`, and the cause is logged once |
+| LC-5 | Late changes are rejected | After finalisation, `GET`, `Group`, and `Use` each panic with an error matching `errors.Is(err, ErrFinalized)`, and existing routes keep working |
+| LC-6 | No locks on the request path | A test-only build shows that dispatch performs one atomic load and no mutex operation; review confirms it |
+
+### 6.3 Routing
+
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| RT-1 | Methods | Each helper registers its method. `Handle("QUERY", …)` works. `Handle("CONNECT", …)`, `Handle("TRACE", …)`, and an invalid token are finalisation errors |
+| RT-2 | Static, parameter, and wildcard segments | `/a/b`, `/a/:x`, and `/a/*rest` match as defined in [Section 9.3](#93-pattern-syntax) |
+| RT-3 | Precedence does not depend on order | With `/users/me`, `/users/:id`, and `/users/*rest` in all 6 registration orders, `/users/me`, `/users/7`, and `/users/7/x` select the same routes every time |
+| RT-4 | Backtracking | With `/a/b/c` and `/a/:x/d`, `GET /a/b/d` matches the second with `x == "b"` |
+| RT-5 | Conflicts fail finalisation | Duplicate method and pattern, and patterns that differ only in parameter names, each produce an error naming both registrations |
+| RT-6 | Parameter decoding | `/u/a%2Fb` gives `Param("id") == "a/b"`. `/u/100%25` gives `"100%"`. `/%75sers/1` matches `/users/:id` |
+| RT-7 | Strict paths | With `/users` registered: `/users/`, `/Users`, `//users`, and `/x/../users` are 404, and no response is a redirect |
+| RT-8 | Not found | An unknown path returns 404, code `not_found`, in the envelope |
+| RT-9 | Method not allowed | A known path with another method returns 405, code `method_not_allowed`, and `Allow` listing the registered methods, implied `HEAD`, and `OPTIONS`, sorted |
+| RT-10 | HEAD | `HEAD` on a `GET` route returns the same status and headers as `GET` with an empty body. An explicit `HEAD` route wins |
+| RT-11 | OPTIONS | `OPTIONS` on a known path returns 204 and `Allow`. An explicit `OPTIONS` route wins. An unknown path is 404 |
+| RT-12 | Group prefixes | `Group("/api").Group("/v1").GET("/x")` serves `/api/v1/x`. `Group("/users").POST("/")` serves `/users`, not `/users/` |
+| RT-13 | Query and header access | `Query` returns the first value or `""`; `QueryValues` returns all; `Header` is case-insensitive |
+
+### 6.4 Procedures
+
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| PR-1 | Builder immutability | Deriving two endpoints from one base with different middleware leaves the base and each other unchanged |
+| PR-2 | Type inference | The examples in [Section 5.9](#59-example-a-complete-service) compile without explicit type arguments |
+| PR-3 | Type mismatch at compile time | A `testdata` package that returns the wrong output type or passes a string to `GET` fails to compile |
+| PR-4 | Repeated `.Input` or `.Output` | Finalisation error naming the route |
+| PR-5 | No input | With `None`, a request body is not read (checked with a body that fails the test when read) |
+| PR-6 | Input without a schema | Unknown members are ignored, no constraint is applied, and malformed JSON returns 400 |
+| PR-7 | Success status | 200 by default, 201 with `Status(201)`, 204 with no body for `None` |
+| PR-8 | One endpoint on several routes | An endpoint whose `id` is `FromPath()` works on both `/a/:id` and `/b/:id`; on `/c`, finalisation fails because the route has no `id` |
+
+### 6.5 Input validation
+
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| IN-1 | The handler never sees invalid input | For each invalid case in [Section 15.3](#153-input-and-schema-validation), a counter in the handler stays at zero |
+| IN-2 | Malformed JSON | `{"a":`, `{} {}`, duplicate names, and invalid UTF-8 return 400 `malformed_json` |
+| IN-3 | Unknown fields | An undeclared member returns 422 with issue `unknown_field` and its pointer, at the root, in a nested object, and inside an array element. With `AllowUnknown` on that object, it is accepted |
+| IN-4 | No case-folding bypass | `{"age":20,"AGE":5}` returns 422 with `AllowUnknown` off. With it on, the handler receives `20` |
+| IN-5 | All issues reported | A body with a short name, a bad email, and a missing field yields exactly three issues, in the specified order |
+| IN-6 | Pointers | A failure in the second element's `email` has pointer `#/users/1/email`. Names containing `/` and `~` are escaped per RFC 6901 |
+| IN-7 | Sources | Path, query, header, and body values land in the right struct fields. A body member named after a path field is `unknown_field` |
+| IN-8 | Defaults | An absent field with a default reaches the handler with the default. An explicit `null` does not |
+| IN-9 | Body limit | Limit+1 bytes returns 413 `body_too_large`, with and without `Content-Length`. Exactly the limit is accepted |
+| IN-10 | Content type | A non-empty body needs `application/json` or a `+json` type, with UTF-8 or no charset; otherwise 415 `unsupported_media_type`. A missing header with a non-empty body is 415 |
+| IN-11 | Empty body | If any body field is required: 400 `body_required`. If none is: treated as `{}` |
+
+### 6.6 Output validation
+
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| OUT-1 | Not declared, not run | An endpoint without `.Output` returns a value that would violate its obvious schema unchanged. An instrumented validator records zero calls |
+| OUT-2 | Declared, runs before sending | A valid value is sent. An invalid value returns 500, and the client receives none of the invalid body |
+| OUT-3 | Failures are safe | The 500 body contains code `internal` and none of: field names, issue codes, or values. The error hook receives an error whose issues have pointers |
+| OUT-4 | Handler errors skip validation | A handler returning `ErrUserNotFound` yields 404, and the validator is not called |
+| OUT-5 | No global switch | No router option turns output validation on; `.Output(schema)` alone is enough |
+| OUT-6 | `DocumentOnly` | The schema is in OpenAPI and the validator is not called |
+| OUT-7 | Nil slices | `[]User(nil)` with an `Array` output schema returns `[]` with 200 |
+
+### 6.7 Middleware and context
+
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| MW-1 | Order | One recorder at each level logs `global> group> subgroup> route> procedure> handler <procedure <route <subgroup <group <global` |
+| MW-2 | Order of `Use` and routes | `Use` after a route in the same group still applies to that route |
+| MW-3 | Short circuit | Middleware that returns without calling `next` stops all inner layers, whether it wrote a response or returned an error |
+| MW-4 | Error propagation | An error returned by the handler is visible to every outer layer. A layer can replace it or return nil after writing |
+| MW-5 | Global middleware sees unmatched requests | It runs for 404, 405, and automatic `OPTIONS`; group middleware does not |
+| MW-6 | Composed once | A counter in the middleware *constructor* does not change while serving 1,000 requests |
+| CTX-1 | Typed values | A value set in middleware is returned by `Get` with its type. Two keys with the same name do not collide |
+| CTX-2 | Cancellation | When the client disconnects, `ctx.Context().Done()` closes. After `SetContext`, inner layers see the new context |
+| CTX-3 | Isolation | 10,000 parallel requests each read back only the value they stored, with `-race` clean |
+| CTX-4 | Input validated after middleware | With auth middleware and an invalid body, an unauthenticated request gets 401, not 422 |
+
+### 6.8 Errors
+
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| ER-1 | One envelope | Every framework error response has type `application/problem+json` and the members in [Section 11.2](#112-response-envelope) |
+| ER-2 | Application errors | `NewError(409, "email_taken", "…")` returned directly, or wrapped with `%w`, yields 409 and that code |
+| ER-3 | Unknown errors | `errors.New("dsn=secret")` yields 500 `internal`, and "secret" appears in the hook but not in the response |
+| ER-4 | Error mapper | A mapper turning `sql.ErrNoRows` into 404 is applied to wrapped errors. Returning nil falls through to 500 |
+| ER-5 | Panics | A panicking handler yields 500, the hook gets the value and stack, and the server serves the next request. `http.ErrAbortHandler` is re-panicked |
+| ER-6 | Error after commit | The body already sent is unchanged, no second status is written, and the hook reports `Committed == true` |
+| ER-7 | Cancellation | If the client is gone, nothing is written. If the request deadline expired, the response is 503 `timeout` |
+| ER-8 | Handled once | Each failed request triggers the error hook exactly once |
+
+### 6.9 OpenAPI and documentation
+
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| OA-1 | Valid document | The output for the example service passes the official 3.2 `schema-base` JSON Schema, and `openapi` is `3.2.1` |
+| OA-2 | Same registry | Every non-hidden route is in the document, and nothing else is |
+| OA-3 | Parameters and bodies | Path, query, and header fields become Parameter Objects. Body fields become the request body, without the other sources |
+| OA-4 | Components | A `Named` schema used three times appears once and is referenced three times |
+| OA-5 | Name collisions | Two different schemas with one name fail finalisation; identical ones do not |
+| OA-6 | Recursion | `Category` generates a self-`$ref` and generation terminates |
+| OA-7 | Unrepresentable rules | A refinement appears in `x-goflow-refinements` and in `Diagnostics()`. With `Strict: true`, finalisation fails |
+| OA-8 | Optional and nullable | The four combinations in [Section 7.4](#74-optional-nullable-and-default) generate the listed output |
+| OA-9 | Deterministic | Two processes generate byte-identical documents |
+| OA-10 | Endpoint | Served only when `Path` is set, with `application/json`, an `ETag`, and 304 for a matching `If-None-Match` |
+| OA-11 | Runtime and document agree | For a table of values, a JSON Schema 2020-12 validator (test-only module) and Goflow give the same verdict, except for the documented exceptions |
+| DOC-1 | UI is optional | Without `WithOpenAPI`, everything else works. The core module contains no HTML, CSS, or JavaScript |
+
+### 6.10 Schema library
+
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| SC-1 | Constraints | For every constraint in [Section 7.2](#72-capabilities): the boundary value passes and the adjacent invalid value fails with the listed code |
+| SC-2 | Unicode length | `String().Max(1)` accepts `"é"` and `"世"`, and rejects `"ab"` |
+| SC-3 | Binding | Each rule in [Section 7.3](#73-binding-rules) has one accepted and one rejected case |
+| SC-4 | Immutability | Deriving a schema with any method leaves the original's behaviour unchanged |
+| SC-5 | Definition errors | Each problem in [Section 7.9](#79-definition-errors) is returned by `Finalize`, and none panics |
+| SC-6 | Refinements | They are skipped when the type is wrong. `FieldError("endsAt", …)` yields a pointer ending in `/endsAt` |
+| SC-7 | Standalone use | `Compile[T]` works without a router |
+| SC-8 | Robustness | A fuzz test with arbitrary bytes finds no panic, and every accepted input also decodes without error |
+| EXT-1 | External boundary | A fake `ExternalSchema` in core tests validates input and output, supplies OpenAPI, and has its limitations reported |
+
+---
+## 7. Custom Public Schema Library
+
+### 7.1 Alternatives for connecting schemas to Go types
+
+| Approach | Type safety | Developer experience | Runtime cost | Tooling |
+|---|---|---|---|---|
+| **A. Schema values + typed handler (recommended)** | Handler types at compile time; schema/struct agreement at startup | One schema value, one struct; matches the requested style | Reflection once per binding | None |
+| B. Generic schema wrapper, `Object[User](…)` | Also ties schema to one type at compile time, but field names and kinds are still strings checked at startup | Type repeated at every nesting level; one schema cannot serve two types | Same as A | None |
+| C. Struct tags | Field names cannot drift | Rules in strings; poor for refinements, reuse, and differing input/output rules | Parse once | None |
+| D. Code generation (as the generated shapes on zog's main branch) | Best: field names and types checked by the compiler | Generated files to commit and refresh | Lowest potential | Generator to build, version, and support |
+
+**Recommendation: A.** The extra guarantee of B is small, because the errors developers actually make (a misspelled field, a wrong kind) still surface only at startup. D is the only option that moves those to compile time; its cost is not justified for the MVP, and it can be added later without changing the API, since a generator would emit the same schema values.
+
+The remaining gap in A is covered by a one-line test that calls `Finalize`, which every project should have.
+
+### 7.2 Capabilities
+
+| Schema | Constraints | Accepts | Issue codes |
+|---|---|---|---|
+| `String` | `Min`, `Max` (Unicode code points), `Pattern`, `Enum`, one format | JSON string | `too_short`, `too_long`, `pattern`, `enum`, `format` |
+| `Int` | `Min`, `Max`, `MultipleOf`, `Enum` | JSON number without fraction or exponent, in `int64` range | `too_small`, `too_big`, `multiple_of`, `enum`, `out_of_range` |
+| `Number` | `Min`, `Max`, `GreaterThan`, `LessThan` | JSON number representable as finite `float64` | `too_small`, `too_big`, `out_of_range` |
+| `Bool` | – | `true`, `false` | – |
+| `Array` | `Min`, `Max` item count | JSON array | `too_few_items`, `too_many_items` |
+| `Object` | fields, `AllowUnknown` | JSON object | `required`, `unknown_field` |
+| any | `Refine` | – | the refinement's name |
+
+A value of the wrong JSON type always yields `invalid_type`, and no further checks run on that value.
+
+**Formats**
+
+| Method | Rule | OpenAPI `format` |
+|---|---|---|
+| `Email` | The `input[type=email]` pattern from the HTML standard, at most 254 bytes | `email` |
+| `UUID` | 8-4-4-4-12 hexadecimal, any version, any case | `uuid` |
+| `URI` | Absolute URI with a scheme, accepted by `net/url.Parse` | `uri` |
+| `Date` | `YYYY-MM-DD`, valid calendar date | `date` |
+| `DateTime` | RFC 3339 with offset; must also parse with `time.RFC3339Nano` | `date-time` |
+
+Email validation checks shape, not deliverability. A schema may have at most one format.
+
+**Strings are counted in code points**, which is what JSON Schema's `minLength` and `maxLength` mean.
+
+**`Int` rejects `1.0` and `1e3`.** JSON Schema calls `1.0` an integer; `encoding/json` refuses to decode it into a Go integer (verified). Goflow follows Go and records the difference in the documentation of `Int`.
+
+**`Pattern`** uses RE2 and is unanchored, as in JSON Schema.
+
+### 7.3 Binding rules
+
+Binding runs once per (schema, Go type) pair during finalisation and reports every mismatch.
+
+| Schema | Allowed Go types |
+|---|---|
+| `String` | `string` and named string types; `[]byte` is not allowed |
+| `String().DateTime()` | also `time.Time` |
+| `Int` | Signed and unsigned integers. If the type is narrower than `int64`, or unsigned, `Min` and `Max` must fit it, otherwise finalisation fails |
+| `Number` | `float64`; `float32` is not allowed because it changes values |
+| `Bool` | `bool` and named types |
+| `Array` | slices, and arrays when `Min == Max == len` |
+| `Object` | structs, `map[string]V` when all fields bind to `V` |
+| any | `any`, `json.RawMessage`; `*T` where `T` is allowed |
+
+For structs:
+
+- Names follow the `encoding/json` rules, including embedded structs and `json:"-"`.
+- **Both directions must match exactly.** Every schema field needs a struct field, and every JSON-visible struct field needs a schema field. For output this catches a leaked field at startup; for input it catches a field that would always be zero. Use `json:"-"` for deliberate exceptions.
+- A nullable field must bind to a type that can be nil.
+- An optional field without a default may bind to a non-pointer type, and absence is then the zero value. Use a pointer when the difference matters.
+- On output, a required field must not be tagged `omitempty` or `omitzero`, because it could disappear.
+- Types with their own `MarshalJSON`, `UnmarshalJSON`, or text methods are opaque. They bind to any schema, with a `binding_opaque_type` diagnostic. `time.Time` is the exception above.
+
+### 7.4 Optional, nullable, and default
+
+Fields are required and non-null unless stated otherwise.
+
+| Declaration | Absent | `null` | OpenAPI |
+|---|---|---|---|
+| `String()` | `required` | `invalid_type` | in `required` |
+| `.Optional()` | accepted | `invalid_type` | not in `required` |
+| `.Nullable()` | `required` | accepted as nil | in `required`, type includes `"null"` |
+| `.Optional().Nullable()` | accepted | accepted as nil | not in `required`, type includes `"null"` |
+| `.Default(v)` | replaced by `v` | `invalid_type` | not in `required`, has `default` |
+
+- Defaults apply to **input only**. On output, a field with a default may be absent, and nothing is inserted.
+- A default must satisfy its own schema, including refinements. This is checked at finalisation.
+- `Default` together with `Optional` is a definition error, because the default already covers absence.
+- An empty string is a present value, not a missing one.
+- With `.Optional().Nullable()`, a Go pointer cannot distinguish "absent" from "null". A tri-state type is a future enhancement; until then use `json.RawMessage`.
+
+### 7.5 Input sources
+
+An input schema for an endpoint is an `Object` when any value comes from outside the body. Each **top-level** field has exactly one source, resolved per route at finalisation:
+
+1. An explicit `FromPath`, `FromQuery`, `FromHeader`, or `FromBody`.
+2. Otherwise, path, if the route has a parameter with that name.
+3. Otherwise, query for `GET`, `HEAD`, and `DELETE`; body for every other method.
+
+Rules:
+
+- When an input schema is declared, every route parameter must be claimed by a field, and every path field must exist in the route. Without one, use `ctx.Param`.
+- A path field cannot be optional or have a default.
+- Path, query, and header fields must be scalars, or (query only) arrays of scalars. Repeated keys fill an array: `?tag=a&tag=b`.
+- A repeated key for a scalar field is a `duplicate_value` issue. The first value is not picked silently.
+- A body member whose name belongs to a path, query, or header field is an `unknown_field`. A client cannot use the body to override the path.
+- Text is converted by the schema kind: `Int` accepts `-?[0-9]+` without redundant leading zeros, `Bool` accepts only `true` and `false`, and `Number` uses JSON number syntax. Otherwise the issue is `invalid_type`.
+- `?name=` is an empty string for `String`, and `invalid_type` for other kinds.
+- When the route has at least one query-sourced field, or the default source is query, undeclared query keys are `unknown_field`. `AllowUnknown` on the root object relaxes this. For body methods without query fields, the query string is ignored.
+- Undeclared headers are never an error.
+- A malformed query string, as reported by `url.ParseQuery`, is `malformed_query` (400).
+- Non-object root input schemas (for example an `Array`) are allowed only when the whole input is the body.
+
+### 7.6 Decoding pipeline and JSON profile
+
+```text
+ body ──limit──▶ bytes ─┐
+ path / query / headers ┼─▶ validate + build canonical JSON ─▶ codec.Decode ─▶ object refinements ─▶ handler
+ defaults ──────────────┘        (one pass over tokens)            into I
+```
+
+1. **Read** the body, bounded by the limit. Exceeding it is 413. Reading stops at the limit.
+2. **Walk** the tokens with `jsontext.Decoder` alongside the compiled schema, collecting issues. The walk writes a *canonical* document: only declared names, defaults inserted, and text sources converted to JSON values. Members accepted by `AllowUnknown` are dropped when the target is a struct, and kept when it is a map or `any`. When there are no text sources, defaults, or allowed-unknown objects, the original bytes are already canonical and no copy is made.
+3. **Stop** if there are issues. The handler does not run.
+4. **Decode** the canonical bytes into a new `I`.
+5. **Refine** objects. A root refinement whose type is `I` reuses the decoded value; a nested one decodes its own slice of the canonical bytes.
+
+Because decoding only ever sees names that were validated, the validator and the decoder cannot disagree about which member counts.
+
+**Why this is necessary (verified with Go 1.27.5):**
+
+| Input to ``struct{ Age int `json:"age"` }`` | v1 behaviour |
+|---|---|
+| `{"age":20,"AGE":5}` | `Age == 5`, no error |
+| `{"age":20,"age":5}` | `Age == 5`, no error |
+| `{"AGE":5}` with `DisallowUnknownFields` | `Age == 5`, no error |
+
+**The JSON profile.** The default codec uses the standard library with v1 semantics (`json.DefaultOptionsV1()`) and these overrides:
+
+| Setting | Profile | Reason |
+|---|---|---|
+| Member names | Case-sensitive | Closes the bypass above, including for unvalidated input |
+| Duplicate names | Rejected as `malformed_json` | Same reason |
+| Nil slices and maps on output | `[]` and `{}`, not `null` | A nil slice would otherwise fail a declared `Array` output schema with a 500 |
+
+A probe confirmed that all three can be set through standard-library options. This departs from bare `encoding/json` defaults, so it needed owner approval, which was given ([Q3](#203-owner-approvals)).
+
+A custom `Codec` replaces encoding and decoding, but not the validation walk. It must accept JSON.
+
+**Limits.** At most 100 issues are collected, then the walk stops. Nesting deeper than 128 levels is `malformed_json`. Issue order is document order, with missing fields reported in schema order after the object's members.
+
+### 7.7 Output validation
+
+Applies only when `.Output(schema)` is declared.
+
+1. The handler returns without an error.
+2. The value is encoded into a pooled buffer.
+3. The buffer is walked with the compiled output schema. Object refinements of type `O` receive the handler's value.
+4. On success, the status and the buffer are written. On failure, nothing has been written, so a clean 500 can be sent.
+
+Validation runs on the encoded form rather than on the Go value. This way it covers custom marshalers and `omitempty`, needs no second validator, and checks exactly what the client will receive. Nothing reaches the client before validation succeeds. The brief says "before serialising the response"; the owner approved this reading ([Q6](#203-owner-approvals)).
+
+**Cost.** One token scan proportional to the response size, plus refinements. Encoding to a buffer happens either way. Avoid the scan by omitting `.Output(...)`, or keep the documentation with `DocumentOnly()`.
+
+### 7.8 Refinements
+
+- They run only when the value has the right type and its own built-in constraints passed. Object refinements run only when the whole object is valid.
+- All refinements on a value run, and failures accumulate. `errors.Join` reports several from one function.
+- **The returned error text is sent to clients on input failures.** Document this prominently.
+- They take no context and must not perform I/O. Checks that need a database belong in the handler.
+- They must be safe for concurrent use. A panic in one is handled like any handler panic.
+- They cannot be expressed in OpenAPI. See [Section 12.6](#126-constraints-that-cannot-be-represented).
+
+### 7.9 Definition errors
+
+Builder methods never panic. Problems are stored in the schema and returned by `Finalize` or `Compile`, with the schema path. They include: `Min` greater than `Max`, a negative length, an invalid pattern, an empty or duplicate enum, a duplicate field name, two formats, an unknown name in `Pick` or `Omit`, `Pick` or `Omit` on an object with refinements, and a `Lazy` cycle that never reaches a named object.
+
+### 7.10 Concurrency
+
+Schemas are immutable: every builder method returns a copy. Compiled validators are read-only and safe for concurrent use. Compilation is cached per (schema, type, direction) for the lifetime of the router.
+
+---
+
+## 8. Optional Zog Adapter
+
+### 8.1 Position
+
+| | |
+|---|---|
+| **In the MVP** | The `External` boundary in the core, and its contract tests |
+| **Not in the MVP** | The adapter itself. It is designed here and released separately |
+| **Proposed module** | `github.com/RajaARK99/goflow/adapters/zog`, own `go.mod` |
+| **Proposed package name** | `zogadapter` |
+
+A nested module keeps zog out of the core `go.mod`. A user who never imports the adapter never downloads zog.
+
+### 8.2 The boundary
+
+<!-- api -->
+```go
+// ExternalSchema connects another schema library. Implementations must be
+// safe for concurrent use. Validation failures are returned as an *Error
+// from ValidationFailed; any other error is an internal failure.
+type ExternalSchema interface {
+	// DecodeJSON validates data and stores the result in dst, a pointer to I.
+	DecodeJSON(data []byte, dst any) error
+
+	// ValidateValue checks a handler result, passed as a pointer to O.
+	ValidateValue(v any) error
+
+	// Bind is called once by Finalize with the Go type in use.
+	Bind(t reflect.Type) error
+
+	// JSONSchema returns a draft 2020-12 schema and what it could not express.
+	JSONSchema() (schema []byte, limitations []string, err error)
+}
+
+// ValidationFailed builds the error for a set of issues.
+func ValidationFailed(issues ...Issue) *Error
+```
+
+An external schema can only be the root of an input or output, not a field inside a Goflow object. Text sources are passed as JSON strings, because Goflow cannot see the field kinds; zog coerces them. Undeclared query keys are passed through for the external schema to judge. Duplicate names in the body are still rejected before the external schema runs.
+
+### 8.3 Using zog schemas
+
+<!-- example: zogapp/main.go zog -->
+```go
+package main
+
+import (
+	"log"
+	"net/http"
+
+	z "github.com/Oudwins/zog"
+
+	"github.com/RajaARK99/goflow"
+	zogadapter "github.com/RajaARK99/goflow/adapters/zog"
+)
+
+type SignupInput struct {
+	Email string `json:"email"`
+	Age   int    `json:"age"`
+}
+
+type SignupOutput struct {
+	Accepted bool `json:"accepted"`
+}
+
+var signupSchema = z.Struct(z.Shape{
+	"Email": z.String().Email().Required(),
+	"Age":   z.Int().GTE(18).Required(),
+}).Strict()
+
+var signup = goflow.Procedure().
+	Input(zogadapter.Struct[SignupInput](signupSchema)).
+	Handler(func(ctx *goflow.Context, in SignupInput) (SignupOutput, error) {
+		return SignupOutput{Accepted: true}, nil
+	})
+
+func main() {
+	api := goflow.New()
+	api.POST("/signup", signup)
+	if err := api.Finalize(); err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(http.ListenAndServe(":8080", api))
+}
+```
+
+The adapter has one constructor for zog v0.24.0:
+
+<!-- zogapi -->
+```go
+// Struct adapts a zog struct schema. T is the Go model: Bind checks it
+// against the handler type, and it supplies names and types for JSON Schema.
+func Struct[T any](s *z.StructSchema) goflow.Schema
+```
+
+zog's main branch splits this type into `StructSchema[T]` and `DynamicStructSchema`. When that is released, a new adapter version changes the parameter type and adds a second constructor.
+
+- **Validation is reused, not translated.** Input goes through zog's own `Parse`, output through `Validate`. Rules cannot drift from zog's behaviour.
+- **OpenAPI is translated** through `EXPERIMENTAL_TO_ZSS[T]` and zog's ZSS-to-JSON-Schema converter.
+- **Issues are mapped**: zog's path becomes a JSON Pointer, its code is prefixed (`zog.min`), and its message becomes `detail`.
+- `Validate` receives a pointer and can apply defaults to it. The adapter passes a copy, so the handler's value is not changed.
+
+### 8.4 Unsupported and lossy mappings
+
+| zog behaviour | Effect | Handling |
+|---|---|---|
+| Not strict unless `.Strict()` | Unknown fields accepted, unlike Goflow | `not_strict` diagnostic when the converted schema lacks `additionalProperties: false` |
+| Coerces input, for example `"20"` to `20` | Accepts more than the document says | Documented; reported as a limitation |
+| `Validate` treats zero values as missing | A legitimate `0`, `""`, or `false` in a required output field fails with a 500 | Documented; recommend pointers, or Goflow schemas for outputs |
+| `z.Int()` converts to `type: number` | Imprecise documentation | Corrected to `integer` from the Go model type |
+| Custom tests vanish from the ZSS conversion | Documentation too permissive | Limitation reported by inspecting the ZSS processors |
+| Transforms, preprocessors, boxed schemas | Output differs from input | Limitation reported |
+| Pattern flags such as `(?i)` | Not valid ECMA-262 | Pattern replaced by an extension ([Section 12.6](#126-constraints-that-cannot-be-represented)) |
+| `format: "ip"` | Not a standard JSON Schema format | Passed through with a diagnostic |
+| ZSS is experimental | A zog release can break OpenAPI output | Pin the zog version; golden-file tests in the adapter |
+
+### 8.5 Licensing and copying
+
+zog is MIT-licensed, which permits dependency and redistribution with the notice. No zog code is copied or forked; there is no reason to. The custom library must be written independently.
+
+### 8.6 Architecture comparison
+
+| | Custom library in core (**chosen**) | Optional zog adapter (**chosen as an extra**) | zog mandatory in core (comparison only) |
+|---|---|---|---|
+| Dependencies | None | Only for users of the adapter | zog and its requirements for everyone |
+| Developer experience | One consistent API; strict by default | Familiar to zog users; two sets of defaults to remember | One API, but zog's defaults (optional, lenient) contradict confirmed decisions |
+| Type safety | Handler at compile time, schema at startup | Handler at compile time; zog checks the destination at run time | As zog |
+| Runtime cost | One token walk, then decode. To be measured | zog's `Parse` works on a `map[string]any`; its docs call `Parse` slower than `Validate` | As the adapter |
+| OpenAPI | Exact and under Goflow's control | Depends on experimental ZSS; lossy | Same risk, for every user |
+| Extensibility | Full | Limited to zog's exported surface | Limited |
+| Maintenance | Goflow maintains a validator: the largest ongoing cost of this choice | Track zog releases in one small module | zog's breaking changes (two in its last two minor releases) become Goflow's |
+
+---
+## 9. Routing Architecture and Lifecycle
+
+### 9.1 Lifecycle
+
+```text
+ New ──▶ register routes, groups, middleware ──▶ Finalize ──▶ serve (read-only)
+              mutable, guarded by a mutex          │
+                                                   ├─ 1 resolve groups: prefixes and middleware
+                                                   ├─ 2 parse patterns, detect conflicts
+                                                   ├─ 3 resolve input sources, compile and bind schemas
+                                                   ├─ 4 compose middleware chains
+                                                   ├─ 5 build one tree per method
+                                                   ├─ 6 generate OpenAPI
+                                                   └─ 7 publish the table with one atomic store
+```
+
+- `Finalize` collects errors from all steps it can reach and joins them with `errors.Join`.
+- `ServeHTTP` loads the table through an `atomic.Pointer`. If it is nil, the slow path takes the registration mutex and calls `Finalize`.
+- This makes `http.ListenAndServe(":8080", api)` work without an explicit call. **Production code should still call `Finalize`**, because otherwise a configuration error shows up as 500 responses rather than a failed start.
+- After a successful `Finalize`, registration methods panic with an error wrapping `ErrFinalized`. A panic is appropriate: it is a programming error, and these methods return nothing.
+- After a failed `Finalize` the router is also frozen. The error is permanent.
+- The published table is never modified. All of its slices and maps are private to it.
+
+### 9.2 Alternatives considered
+
+| Option | For | Against |
+|---|---|---|
+| **Own radix tree per method (recommended)** | `:id` syntax as requested; full control of 404/405, decoding, and conflicts; parameters stored without a map | Code to write and fuzz |
+| Wrap `http.ServeMux` | No router to maintain; proven precedence | `{id}` syntax needs translation; it redirects unclean paths; 404 and 405 are plain text and need interception; conflicts panic one at a time |
+| Hash map for static routes in front of the tree | Possibly faster for static paths | A second lookup structure. Add only if a benchmark shows a benefit |
+| First-match list (Fiber's model) | Simple | Order-dependent; linear |
+| bunrouter as a dependency | Exists today | Violates the zero-dependency decision |
+
+If the owner prefers less code over syntax and envelope control, `ServeMux` is a credible fallback behind the same internal interface.
+
+### 9.3 Pattern syntax
+
+| Segment | Meaning | Example |
+|---|---|---|
+| literal | Exact, case-sensitive match | `/users` |
+| `:name` | Exactly one non-empty segment | `/users/:id` |
+| `*name` | One or more remaining segments; last segment only | `/files/*path` |
+
+- A pattern starts with `/`. Empty segments, `.`, and `..` are errors.
+- Names match `[A-Za-z_][A-Za-z0-9_]*` and are unique within a pattern.
+- A parameter is a whole segment. `/:id.json` and `/:a-:b` are errors in the MVP.
+- `*name` does not match an empty remainder: `/files/*path` matches neither `/files` nor `/files/`.
+- `?`, `#`, `{`, `}`, and `%` are errors in literals. Non-ASCII literals are written decoded.
+- There is no regular-expression or type constraint on parameters. The input schema does that job, and its failures are 422 rather than 404.
+
+**Group composition.** The full pattern is the concatenation of prefixes and the route path. A prefix must start with `/` and must not end with `/`; `""` is allowed for a group that only adds middleware. The path `"/"` or `""` inside a group with a non-empty prefix means the prefix itself. Parameters are allowed in prefixes. A route path that ends with `/` is otherwise literal: `/a` and `/a/` are different routes, and both may exist.
+
+### 9.4 Conflicts
+
+| Situation | Result |
+|---|---|
+| Same method, same pattern | Error |
+| Same shape, different names, any methods: `GET /u/:id` and `DELETE /u/:name` | Error; OpenAPI treats them as identical paths |
+| Different names below a shared position: `/u/:id` and `/u/:user/posts` | Allowed; names are stored per route. A `parameter_name_mismatch` diagnostic is emitted |
+| `/a/:x` and `/a/b` | Allowed; static wins |
+| `/a/:x/c` and `/a/b/:y` | Allowed. `/a/b/c` matches `/a/b/:y`, because the comparison is made segment by segment from the left |
+
+`ServeMux` rejects the last case as ambiguous. Goflow resolves it with the leftmost-segment rule, which is deterministic and does not depend on order.
+
+### 9.5 Path normalisation and decoding
+
+`net/http` keeps the client's spelling in `URL.RawPath` only when it differs from the default encoding (verified).
+
+1. If `RawPath` is empty and `Path` contains no `%`, match `Path` directly. This is the common case and does not allocate.
+2. Otherwise take `URL.EscapedPath()`, split it at `/`, decode each segment once, and re-encode only `%` and `/`. Match that form.
+3. Decode a parameter value again only if it still contains `%`.
+
+An encoded slash therefore never splits a segment, `/%75sers` equals `/users`, and nothing is decoded twice.
+
+**Rejected as 404:** empty segments (`//`), and segments equal to `.` or `..` after decoding. They are not cleaned or redirected. This way a wildcard value never contains a dot segment, although a handler that maps it to files should still use `os.Root`. Invalid escapes never reach Goflow; `net/http` answers 400.
+
+### 9.6 Matching
+
+Each method has its own tree of nodes. A node has a literal prefix, children indexed by first byte, an optional parameter child, and an optional wildcard route.
+
+At each node, try in order: the literal child, the parameter child, the wildcard. If a branch fails, return to the next alternative. Parameter values are recorded as string slices of the path in an array inside the `Context` sized for 8 parameters; routes with more use a heap slice.
+
+**Worst case.** Each tree node is reached by one path from the root, so a lookup visits every node at most once, even with full backtracking. The route set is fixed by the developer, so a client cannot grow this bound. Fuzz tests compare the tree against a naive reference matcher.
+
+### 9.7 Method dispatch
+
+1. Look up the request method's tree. If it matches, run that route.
+2. For `HEAD`, try the `GET` tree.
+3. Otherwise check the other trees. If none matches, 404.
+4. If some match and the method is `OPTIONS`: 204 with `Allow`. Otherwise 405 with `Allow`.
+
+Step 3 costs more than a hit, but it happens only on failing requests. `net/http` discards the body of a `HEAD` response; Goflow also skips writing it, so recorders in tests behave the same. `OPTIONS *` is handled by `http.Server` and does not reach the router by default.
+
+---
+
+## 10. Middleware and Context
+
+### 10.1 Order
+
+```text
+request ─▶ global ─▶ group (outer to inner) ─▶ route ─▶ procedure ─▶ decode + validate ─▶ handler
+response ◀─ global ◀─ group (inner to outer) ◀─ route ◀─ procedure ◀─ validate + write  ◀──┘
+```
+
+- Within a level, middleware runs in the order it was passed, first is outermost.
+- `Use` applies to every route of the group, including those registered before the call. Fiber applies handlers in declaration order, and bunrouter's groups copy their middleware at creation. Both make it possible to register a route above its auth middleware by accident; Goflow removes that failure mode.
+- Procedure middleware runs **before** decoding, so authentication and limits apply before a body is read. Middleware that needs decoded input is not in the MVP; put that logic in the handler.
+- For unmatched requests, global middleware wraps the 404, 405, or `OPTIONS` response.
+
+### 10.2 Rules
+
+| Topic | Rule |
+|---|---|
+| Short circuit | Do not call `next`. Either write a response and return nil, or return an error |
+| Returning nil without writing | The response is 204, and a `no_response` warning is logged |
+| Errors | `next` returns the inner error. A layer may return it, replace it, or handle it by writing a response and returning nil |
+| Error rendering | Happens once, outside all Goflow middleware. A layer that needs the final status for logging can call `errors.As` for `*Error`, or read `ctx.Status()` if already committed |
+| Response headers | Set them before calling `next`. A procedure commits its response in the innermost layer, so headers set afterwards have no effect |
+| Direct writes | Allowed through `ctx.Writer()` or the helpers. A second helper call after commit returns an error and writes nothing |
+| Calling `next` twice | Not supported. The second response cannot be written and produces an error |
+| Panics | Unwind through all layers, so `defer` works. Recovered at the router boundary |
+| Goroutines | Must not use `*Context` after the handler returns |
+
+**`WrapHTTP`.** The standard middleware sees ordinary `http.Handler` semantics. Three points need documenting:
+
+- The `*Context` travels through a request-context value, which costs allocations that native middleware does not have.
+- If the inner layers return an error with nothing written, the bridge renders it **inside** the standard middleware, so that compression or access logging sees the real response. The error is still returned outward, marked as handled, so it is neither rendered nor reported twice.
+- `http.TimeoutHandler` runs its inner handler in another goroutine and may return first. It must wrap the whole router, not be passed to `WrapHTTP`.
+
+### 10.3 Context lifetime and concurrency
+
+- One `Context` is allocated per request. It is **not pooled**: reuse turns a retained pointer into another user's data, a hazard Fiber documents for its own context. Scratch buffers inside the framework are pooled, since they never escape.
+- It is valid until the handler returns. Later reads of parameters return correct values, but writing a response is an error.
+- It is not safe for concurrent use. To start work in a goroutine, copy the values and pass `ctx.Context()`. Use `context.WithoutCancel` for work that must outlive the request.
+- `Context` deliberately does **not** implement `context.Context`. Passing the framework object to a database driver would extend its lifetime invisibly.
+
+**Relationship to `http.Request.Context()`.** `ctx.Context()` is `ctx.Request().Context()`. `SetContext` replaces the request with `r.WithContext(c)`. There is one context, so cancellation, deadlines, and standard-library values always agree.
+
+### 10.4 Request-scoped values
+
+`Key[T]` gives typed access without assertions. Keys are compared by pointer identity; the name is for debugging. Values live in a small slice on the `Context`, so `Set` normally costs no more than boxing the value.
+
+These values are visible to Goflow code only. A value that code without access to `*Context` needs, such as a trace ID for a database driver, belongs in `SetContext(context.WithValue(...))`.
+
+An authenticated identity is an ordinary typed value; see `principalKey` in [Section 5.9](#59-example-a-complete-service). Goflow defines no user type.
+
+### 10.5 Response writer
+
+`ctx.Writer()` returns a thin wrapper that records the status and whether the response is committed. It implements `Unwrap`, so `http.ResponseController` reaches optional features. It does not itself claim `http.Flusher` or `http.Hijacker`. Informational 1xx statuses do not count as committed.
+
+`JSON` encodes to a buffer first, so an encoding failure still yields a clean 500. Write errors are returned, but normally mean the client has gone.
+
+---
+
+## 11. Error Handling
+
+### 11.1 Pipeline
+
+```text
+error or panic ─▶ resolve to *Error ─▶ error hook + log ─▶ committed? ──no──▶ error handler writes the envelope
+                                                             └──yes─▶ stop; connection state is left alone
+```
+
+**Resolution**, first match wins:
+
+1. Cancellation or timeout, as defined in [Section 11.4](#114-special-cases).
+2. The configured mapper returns a non-nil `*Error`.
+3. `errors.As` finds a `*Error` in the chain.
+4. Anything else becomes 500 `internal`, with the original as the cause.
+
+An `*Error` with a status outside 400–599 or an empty code is a programming mistake: it resolves to 500 `internal`.
+
+### 11.2 Response envelope
+
+Goflow uses RFC 9457 `application/problem+json`. It is a published standard, its own example uses the same 422 shape, and extension members are allowed.
+
+| Member | Content |
+|---|---|
+| `type` | Omitted, which RFC 9457 defines as `about:blank`. A custom error handler may set it |
+| `title` | The standard text of the status |
+| `status` | The HTTP status |
+| `detail` | `Error.Message` |
+| `code` | Stable machine-readable code (extension) |
+| `details` | `Error.Details`, if set (extension) |
+| `errors` | Validation issues, if any (extension) |
+
+**Validation failure**, 422:
+
+```json
+{
+  "title": "Unprocessable Entity",
+  "status": 422,
+  "detail": "The request is not valid.",
+  "code": "validation_failed",
+  "errors": [
+    {"in": "body", "pointer": "#/name", "code": "too_short", "detail": "must have at least 2 characters", "params": {"min": 2}},
+    {"in": "body", "pointer": "#/nickname", "code": "unknown_field", "detail": "is not allowed"},
+    {"in": "body", "pointer": "#/email", "code": "required", "detail": "is required"}
+  ]
+}
+```
+
+**Application error**, 404:
+
+```json
+{"title": "Not Found", "status": 404, "detail": "User not found", "code": "user_not_found"}
+```
+
+**Unknown error, panic, or output validation failure**, 500:
+
+```json
+{"title": "Internal Server Error", "status": 500, "detail": "An internal error occurred.", "code": "internal"}
+```
+
+For issues, `in` is `body`, `path`, `query`, or `header`. For non-body sources the pointer is `#/` plus the parameter name as the client sends it. Received values are never echoed, because they may be secrets.
+
+`title` comes from `http.StatusText`, which returns "Unprocessable Entity" for 422, although RFC 9110 renamed it "Unprocessable Content". Clients must use `code`.
+
+### 11.3 Status and code table
+
+These codes are part of the compatibility promise. New ones may be added; existing ones do not change meaning.
+
+| Situation | Status | Code |
+|---|---|---|
+| Invalid JSON, duplicate names, trailing data, too deep | 400 | `malformed_json` |
+| Unparseable query string | 400 | `malformed_query` |
+| Empty body where one is required | 400 | `body_required` |
+| Body could not be read | 400 | `body_read_failed` |
+| No route | 404 | `not_found` |
+| Method not registered | 405 | `method_not_allowed` |
+| Body over the limit | 413 | `body_too_large` |
+| Not JSON | 415 | `unsupported_media_type` |
+| Schema validation failed | 422 | `validation_failed` |
+| Decoding into an unvalidated Go type failed on a value | 422 | `validation_failed`, issue `invalid_type` |
+| Unknown error, panic, output contract violation, encoding failure | 500 | `internal` |
+| Request deadline exceeded | 503 | `timeout` |
+
+422 follows RFC 9110: the content type is understood and the syntax is correct, but the content cannot be processed. The split tells a client whether its serialiser or its data is wrong.
+
+### 11.4 Special cases
+
+| Case | Behaviour |
+|---|---|
+| Client disconnected: the context `http.Server` originally supplied is cancelled. The router keeps that context, because middleware may replace it and cancel its own | Nothing is written. Logged at debug level. The hook runs |
+| Request deadline exceeded: the error matches `context.DeadlineExceeded` and so does `ctx.Context().Err()` | 503 `timeout` if uncommitted, the status `http.TimeoutHandler` also uses |
+| A deadline of the handler's own downstream call expired, request still live | Not special: 500 unless mapped |
+| Error after commit | Nothing more is written. Logged with `committed=true`. The client may see a complete-looking 200; this is inherent to HTTP. Procedures avoid it because they buffer; raw handlers can panic with `http.ErrAbortHandler` to break the connection |
+| Panic before commit | 500, with the stack to the hook and log |
+| Panic after commit | As "error after commit", then re-panic `http.ErrAbortHandler` so the client sees a broken response rather than a truncated valid one |
+| `http.ErrAbortHandler` | Re-panicked untouched |
+| Panic in the hook, mapper, or error handler | Recovered; a minimal static 500 is written if possible |
+| Panic in a goroutine started by the application | Cannot be recovered by any framework. Document it |
+
+### 11.5 Logging
+
+Each error is handled once. The router logs it through `slog`: 5xx at error level, 4xx at debug, with stable messages and attributes `code`, `status`, `method`, `route`, `error`, and for output failures `issues`. The route **pattern** is logged, not the raw path. Request bodies and header values are never logged by the framework.
+
+`WithErrorHook` runs in addition and is meant for metrics and error trackers. It cannot change the response. `WithErrorHandler` replaces the writing step only; it receives an already resolved public `*Error`, so a custom envelope cannot leak the cause by accident. If a custom envelope is used, the generated `Problem` component no longer describes it; this produces a diagnostic.
+
+---
+
+## 12. OpenAPI Generation
+
+### 12.1 Version
+
+**OpenAPI 3.2.1**, verified on 2026-12-30 as the latest release on the OpenAPI Initiative's publications page and GitHub. The document has `"openapi": "3.2.1"`. `jsonSchemaDialect` is omitted, since the default is correct.
+
+The version is a constant in the generator. Moving to a later 3.x release is a minor version of Goflow.
+
+### 12.2 Mapping
+
+| Goflow | OpenAPI |
+|---|---|
+| `/users/:id` | `/users/{id}` |
+| `/files/*path` | `/files/{path}`, with `x-goflow-wildcard: true` and a diagnostic, because a template value cannot contain `/` |
+| Standard methods, `QUERY` | Fixed fields, `query` |
+| Other methods | `additionalOperations` |
+| Implied `HEAD` and `OPTIONS` | Not listed |
+| Path field | Parameter `in: path`, `required: true` |
+| Query field | Parameter `in: query`; arrays use `style: form`, `explode: true` |
+| Header field | Parameter `in: header`, with the header's name |
+| Body fields | `requestBody` with `application/json`; `required` is true unless every body field may be absent |
+| `.Output(schema)` | Response at the success status |
+| No output schema | Response with a description and an empty media type schema; `missing_output_schema` diagnostic |
+| `None` output | 204 without content |
+| `Named` schema | `components.schemas` and `$ref` |
+
+`Accept`, `Content-Type`, and `Authorization` are not allowed as header fields: OpenAPI ignores header parameters with those names.
+
+**Schema keywords**
+
+| Goflow | JSON Schema 2020-12 |
+|---|---|
+| `String` `Min`/`Max`/`Pattern`/`Enum` | `minLength`/`maxLength`/`pattern`/`enum` |
+| `Int` | `type: integer`, `format: int64` |
+| `Number` | `type: number`, `format: double` |
+| `Min`/`Max` on numbers | `minimum`/`maximum` |
+| `GreaterThan`/`LessThan` | `exclusiveMinimum`/`exclusiveMaximum` |
+| `MultipleOf` | `multipleOf` |
+| `Array` `Min`/`Max` | `minItems`/`maxItems` |
+| Strict object | `additionalProperties: false` |
+| `AllowUnknown` | keyword omitted |
+| `Default`, `Describe`, `Example` | `default`, `description`, `examples` |
+
+### 12.3 Names, references, and collisions
+
+- Only `Named` schemas become components. Others are inlined. Goflow does not invent names from Go types, because a refactoring would then change the public document.
+- `Optional`, `Nullable`, `Default`, `Describe`, and `Example` describe a **use** of a schema. Applied after `Named`, they do not change the component; they appear beside the `$ref`, which JSON Schema 2020-12 allows. So `RoleSchema.Default("member")` still refers to `Role`.
+- Adding a **constraint** after `Named` makes a different schema with the same name, which is a collision. Give it a new name.
+- Two structurally identical schemas may share a name. Two different ones are a finalisation error listing both routes.
+- `Extend`, `Pick`, and `Omit` clear the name.
+- When a named input object also has path, query, or header fields, its body part gets the name plus `Body`.
+- `Problem` and `Issue` are reserved.
+- Names must match `^[a-zA-Z0-9._-]+$`, as OpenAPI requires.
+
+### 12.4 Optional, nullable, enum, and recursion
+
+- Optional affects `required` only.
+- Nullable adds `"null"` to `type`. For an enum, `null` is also added to `enum`; otherwise null would be rejected. For a reference: `{"anyOf": [{"$ref": "…"}, {"type": "null"}]}`.
+- `Lazy` always emits a `$ref`, so its target must be named.
+
+### 12.5 Operations, errors, and security
+
+- **`operationId`**: explicit, or derived from method and path (`GET /users/:id` becomes `getUsersById`). A duplicate is a finalisation error. The document recommends explicit IDs, because derived ones change with the path.
+- **Tags** are emitted in first-use order.
+- **Standard errors** are added only where they can happen: 400, 413, and 415 with a JSON body; 422 with an input schema; 400 for query input; 500 always, through `default`. All reference `Problem`.
+- **`.Errors(...)`** adds application errors, grouped by status, with their codes as an enum. A returned `*Error` that was not declared still works. In the MVP this is documentation, not a runtime check.
+- **Security** is documentation only and enforces nothing. `Security("a", "b")` means either scheme is enough. Without a `Security` call, the operation inherits the global default; `Security()` with no arguments marks the operation public. An undeclared scheme name is a finalisation error.
+- **Raw handlers** appear with their path parameters, a `default` response, and a `missing_metadata` diagnostic. `Hidden()` leaves a route out.
+
+### 12.6 Constraints that cannot be represented
+
+| Rule | In the document | Diagnostic |
+|---|---|---|
+| `Refine` | `x-goflow-refinements: ["name"]` and a sentence in `description` | `unrepresentable_refinement` |
+| `Pattern` using RE2-only syntax (`(?i)`, `\A`, `\z`, `(?P<n>…)`, `\Q…\E`, `[[:alpha:]]`) | `x-goflow-pattern` instead of `pattern` | `unrepresentable_pattern` |
+| Wildcard path values | `x-goflow-wildcard` | `wildcard_path` |
+| Refusal of `1.0` for `Int` | Nothing | None; documented exception |
+| Exact behaviour of `Email` and `URI` | `format`, which is an annotation | None; documented exception |
+| External schema limitations | `x-goflow-limitations` | `external_limitation` |
+
+Diagnostics are available from `Diagnostics()` and logged once at finalisation. `Strict: true` turns them into errors, for teams that publish the document as a contract.
+
+### 12.7 Output
+
+Generated once during finalisation, marshalled deterministically (paths and components sorted, properties in declaration order), and cached with a strong `ETag`. The endpoint is a normal `GET` route: global middleware applies, it is hidden from the document, and it conflicts with other routes like any other. To protect or relocate it, leave `Path` empty and serve the bytes from `OpenAPI()`.
+
+If generation fails, finalisation fails. A router never serves a broken document.
+
+**Excerpt for `POST /users`**
+
+```json
+{
+  "openapi": "3.2.1",
+  "info": {"title": "Users API", "version": "1.0.0"},
+  "paths": {
+    "/users": {
+      "post": {
+        "operationId": "postUsers",
+        "security": [{"bearerAuth": []}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateUser"}}}
+        },
+        "responses": {
+          "201": {"description": "Created", "content": {"application/json": {}}},
+          "401": {"description": "Unauthorized", "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}},
+          "422": {"description": "Unprocessable Entity", "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}},
+          "default": {"description": "Error", "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CreateUser": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "email"],
+        "properties": {
+          "name": {
+            "type": "string", "minLength": 2, "maxLength": 100,
+            "description": "Additional rule: not_blank.",
+            "x-goflow-refinements": ["not_blank"]
+          },
+          "email": {"type": "string", "format": "email"},
+          "age": {"type": "integer", "format": "int64", "minimum": 18, "maximum": 150},
+          "role": {"$ref": "#/components/schemas/Role", "default": "member"}
+        }
+      },
+      "Role": {"type": "string", "enum": ["admin", "member"]}
+    }
+  }
+}
+```
+
+The excerpt omits the 400, 413, and 415 responses, `securitySchemes`, and the `Problem` and `Issue` components.
+
+---
+
+## 13. Scalar and Swagger Integration
+
+Goflow serves the JSON document and nothing else. A documentation page is a static file the application owns, or a hosted service.
+
+### 13.1 Scalar
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>API Reference</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script
+      src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.89.0/dist/browser/standalone.js"
+      integrity="sha384-xe2T/vWpnA8/GyHv6E94/qAF/Ajwj9UzVI2Q5fRon0voFzu5RRIIc+3+XDsFp5zB"
+      crossorigin="anonymous"></script>
+    <script>
+      Scalar.createApiReference('#app', { url: '/openapi.json' })
+    </script>
+  </body>
+</html>
+```
+
+Scalar's own example sets `proxyUrl: 'https://proxy.scalar.com'` to avoid CORS problems. That routes try-it requests, including credentials, through a third party. Omit it, or run your own proxy.
+
+### 13.2 Swagger UI
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>API Reference</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/swagger-ui-dist@5.36.0/swagger-ui.css"
+      integrity="sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc"
+      crossorigin="anonymous" />
+  </head>
+  <body>
+    <div id="swagger-ui"></div>
+    <script
+      src="https://unpkg.com/swagger-ui-dist@5.36.0/swagger-ui-bundle.js"
+      integrity="sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+"
+      crossorigin="anonymous"></script>
+    <script>
+      window.ui = SwaggerUIBundle({ url: '/openapi.json', dom_id: '#swagger-ui' })
+    </script>
+  </body>
+</html>
+```
+
+Use v5.32.0 or later, the first listed with OpenAPI 3.2 support. The versions and hashes above were current on 2026-12-30 and were computed from the served files; update both together. The pages were not tested in a browser as part of this specification.
+
+### 13.3 Serving the page from the application
+
+<!-- example: docsui/main.go -->
+```go
+package main
+
+import (
+	_ "embed"
+	"log"
+	"net/http"
+
+	"github.com/RajaARK99/goflow"
+)
+
+//go:embed reference.html
+var referencePage []byte // the application's own copy of 13.1 or 13.2
+
+func main() {
+	api := goflow.New(goflow.WithOpenAPI(goflow.OpenAPIConfig{
+		Path:    "/openapi.json",
+		Title:   "Users API",
+		Version: "1.0.0",
+	}))
+	api.GET("/docs", func(ctx *goflow.Context) error {
+		return ctx.Bytes(http.StatusOK, "text/html; charset=utf-8", referencePage)
+	}, goflow.Hidden())
+
+	if err := api.Finalize(); err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(http.ListenAndServe(":8080", api))
+}
+```
+
+### 13.4 Origins, CORS, and exposure
+
+| Setup | What is needed |
+|---|---|
+| Page and API on one origin (recommended) | Nothing |
+| Page elsewhere, reading only the document | `Access-Control-Allow-Origin` on `/openapi.json` |
+| Page elsewhere, with try-it requests | CORS on every endpoint, including preflight for `Authorization` and `Content-Type: application/json` |
+
+CORS middleware is not in the MVP; an existing `net/http` CORS package works around the router. It must be outermost, or global, so that it sees preflight `OPTIONS` requests. With a Content Security Policy, allow the CDN origin and the inline script.
+
+The document describes the whole API surface. It is not served unless `Path` is set; whether it is public is the application's decision.
+
+---
+## 14. Performance and Benchmark Plan
+
+> No benchmark has been run, and no result is claimed. The targets are approved as **initial goals** ([Q5](#203-owner-approvals)), to be revisited after step 3 of the implementation.
+
+### 14.1 Hot path rules
+
+- One atomic load to reach the route table. No mutex, no map write.
+- Middleware chains, validators, and binding plans are built during finalisation.
+- No reflection in routing or validation. The standard JSON decoder uses reflection internally; that is accepted.
+- Buffers come from a pool and are dropped above 64 KiB, so one large request does not pin memory.
+- Issues are allocated only when validation fails.
+- Query strings are parsed on first use.
+
+### 14.2 Initial targets
+
+Allocation targets are stable across machines and suit CI. Time targets are **ratios measured in the same run**, since absolute numbers depend on hardware.
+
+| Benchmark | Initial target |
+|---|---|
+| Static route, 1 and 500 routes | ≤ 1 alloc/op; ≤ 1.5× bunrouter `ns/op` |
+| One parameter; five parameters | ≤ 1 alloc/op; ≤ 1.5× bunrouter |
+| Same routes against `ServeMux` | ≤ 1.0× `ServeMux` |
+| Each extra native middleware | 0 allocs/op |
+| `WrapHTTP` middleware | ≤ 4 allocs/op per layer |
+| Valid 1 KB input: validate and decode | ≤ 2.0× `json.Unmarshal` alone; ≤ 3 extra allocs/op |
+| Valid 1 KB output with `.Output` | ≤ 1.75× the same endpoint without it; ≤ 1 extra alloc/op |
+| Endpoint without `.Output` | Within noise of an equivalent raw handler using `ctx.JSON` |
+| End to end, 1 KB in and out, both schemas | ≤ 1.25× a hand-written `net/http` handler with `encoding/json`, in loopback p50 latency |
+
+If a target is missed, first check it against the correctness rules in this document. The rule wins, and the target is renegotiated with data.
+
+### 14.3 Baselines
+
+| Baseline | Used for |
+|---|---|
+| Minimal `http.HandlerFunc` | Lower bound for framework overhead |
+| `http.ServeMux` | Static and parameterised routing |
+| bunrouter v1.0.23 | Routing and middleware |
+| Fiber v3.8.0 | End to end over loopback TCP |
+
+Fiber runs on fasthttp, not `net/http`. An in-process comparison through `httptest` would measure an adapter. Compare it only over real connections with the same load generator, and state that the result includes the HTTP server. Fiber parameters are not safe to keep by default; publish results for its default mode and with `Immutable` enabled.
+
+Each baseline must do equivalent work. A routing benchmark that skips parameter decoding, or a JSON benchmark that skips unknown-field rejection, must say so next to the number.
+
+### 14.4 Matrix
+
+| Dimension | Values |
+|---|---|
+| Route count | 1, 50, 500; plus a GitHub-API-shaped set |
+| Payload | 100 B, 1 KB, 10 KB, 100 KB |
+| Input | valid; first field invalid; 100 unknown fields |
+| Middleware depth | 0, 1, 5, 10 |
+| `-cpu` | 1, 4, number of cores |
+| Connections (end to end) | 1, 64, 256 |
+
+### 14.5 Methodology
+
+1. Benchmarks live in a separate `benchmarks/` module, so competitors never enter the core `go.mod`.
+2. Use `b.Loop()` and `b.ReportAllocs()`. The response writer is a reusable stub, not a recorder.
+3. Warm up by finalising and serving one request before measuring.
+4. Run `go test -run='^$' -bench=. -benchmem -count=10 -benchtime=1s` and compare with `benchstat`. Report the change only when `p < 0.05`.
+5. Run variants one after another, never in parallel, on an otherwise idle machine with fixed CPU frequency where possible.
+6. Compare results only within one Go version. Go 1.27 changed small-object allocation, so earlier baselines are not comparable.
+7. End-to-end runs use a separate load-generator process, 30 s after 10 s of warm-up, five repetitions, reporting throughput with p50, p95, and p99.
+8. Publish with every result: Go version and `GOEXPERIMENT`, OS and kernel, CPU model and core count, memory, `GOMAXPROCS`, `GOGC`, dependency versions, commit, command line, and raw output.
+
+**CI.** Allocation targets are enforced with `testing.AllocsPerRun`. Time is reported but does not fail the build, because shared runners are too noisy.
+
+---
+
+## 15. Edge Cases
+
+Each row is a required test. The last column gives the governing requirement.
+
+### 15.1 Routing
+
+| Case | Expected | Req. |
+|---|---|---|
+| Duplicate route | `Finalize` error naming both | RT-5 |
+| `GET /u/:id` and `GET /u/:name` | `Finalize` error | RT-5 |
+| `GET /u/:id` and `DELETE /u/:name` | `Finalize` error (identical OpenAPI paths) | RT-5 |
+| `/users/me` and `/users/:id` | Static wins in any order | RT-3 |
+| `/a/:x/c` and `/a/b/:y`, request `/a/b/c` | `/a/b/:y` | RT-3 |
+| Unmatched path | 404 envelope | RT-8 |
+| `POST` on a `GET` route | 405, `Allow: GET, HEAD, OPTIONS` | RT-9 |
+| `/users/` when only `/users` exists | 404, no redirect | RT-7 |
+| `/u/a%2Fb` | One segment, value `a/b` | RT-6 |
+| `/u/%2e%2e` | 404 | RT-7 |
+| `/u/%zz` | 400 from `net/http` | – |
+| `/files/*path`, request `/files/` | 404 | RT-2 |
+| `/files/*path`, request `/files/a//b` | 404 | RT-7 |
+| `/u//posts` for `/u/:id/posts` | 404; a parameter is never empty | RT-7 |
+| `HEAD` on a `GET` route | Same headers, no body | RT-10 |
+| `OPTIONS` on a known path | 204 with `Allow` | RT-11 |
+| Pattern without `/`, with `//`, with a repeated name, or with a non-final wildcard | `Finalize` error | LC-1 |
+| Router with no routes | Finalises; everything is 404 | LC-1 |
+
+### 15.2 Middleware
+
+| Case | Expected | Req. |
+|---|---|---|
+| Writes 403, returns nil, no `next` | 403 sent, inner layers skipped | MW-3 |
+| Returns an error without `next` | Error envelope | MW-3 |
+| Neither writes nor calls `next`, returns nil | 204 and a warning | MW-3 |
+| Panics before or after `next` | 500 if uncommitted; outer `defer`s run | ER-5 |
+| Four levels with two middleware each | Exact enter and unwind order | MW-1 |
+| Calls `SetContext` with a deadline | Inner layers see the deadline | CTX-2 |
+| Inner layer already wrote, outer returns an error | First response stands; hook sees `Committed` | ER-6 |
+| Sets a header after `next` returned | Not sent | MW-4 |
+| Nil middleware | `Finalize` error | LC-1 |
+
+### 15.3 Input and schema validation
+
+| Case | Expected | Req. |
+|---|---|---|
+| No body, required fields | 400 `body_required` | IN-11 |
+| No body, all fields optional or defaulted | Handler runs | IN-11 |
+| Whitespace-only body | 400 `malformed_json` | IN-2 |
+| `{"a":`, `{} x` | 400 `malformed_json` | IN-2 |
+| Body `null` or `[]` for an object schema | 422 `invalid_type`, pointer `#` | IN-5 |
+| Unknown root, nested, and array-element fields | 422 `unknown_field` with pointer | IN-3 |
+| `AGE` for `age` | 422 `unknown_field` and `required` | IN-4 |
+| Missing required field | 422 `required` | IN-5 |
+| `"18"` for an `Int` body field | 422 `invalid_type`; bodies are not coerced | IN-5 |
+| `?limit=18` for an `Int` query field | Accepted as 18 | IN-7 |
+| `?limit=1&limit=2` for an `Int` | 422 `duplicate_value` | IN-7 |
+| `9223372036854775808` for `Int` | 422 `out_of_range` | SC-1 |
+| `1.0` for `Int` | 422 `invalid_type` | SC-1 |
+| Optional field `null` | 422 `invalid_type` | IN-8 |
+| Nullable field absent | 422 `required` | IN-8 |
+| Default outside its own constraints | `Finalize` error | SC-5 |
+| Refinement on a value of the wrong type | Not called | SC-6 |
+| Limit exceeded, with chunked encoding | 413 | IN-9 |
+| `text/plain`, or a form post | 415 | IN-10 |
+| 1,000 invalid fields | 100 issues, then stop | IN-5 |
+| 10,000 nested arrays | 400 `malformed_json`, bounded stack | IN-2 |
+
+Requiring a JSON content type also means a cross-site HTML form cannot reach a JSON procedure without a CORS preflight.
+
+### 15.4 Output validation
+
+| Case | Expected | Req. |
+|---|---|---|
+| No output schema | Not validated, encoded normally | OUT-1 |
+| Schema declared, valid | Sent with the success status | OUT-2 |
+| Schema declared, invalid | Safe 500, details to hook and log | OUT-3 |
+| Handler returns an error and a value | Error path; the value is ignored | OUT-4 |
+| Handler wrote to `ctx.Writer()` and then returned a value | The first response stands. The value is not written. Reported as an error with `Committed` | ER-6 |
+| Value cannot be encoded, such as `NaN` | 500 `internal` | OUT-3 |
+| Extra JSON-visible struct field | `Finalize` error | SC-3 |
+| Extra key in a `map[string]any` output | 500, `unknown_field` in the hook | OUT-3 |
+
+### 15.5 Errors and OpenAPI
+
+| Case | Expected | Req. |
+|---|---|---|
+| Wrapped `*Error` | Its status and code | ER-2 |
+| `errors.Join` of an `*Error` and others | The first `*Error` found | ER-2 |
+| Typed nil `*Error` returned as `error` | 500 `internal`; no nil dereference | ER-3 |
+| Client disconnect during the handler | Nothing written | ER-7 |
+| Deadline from middleware | 503 `timeout` | ER-7 |
+| Recursive schema, named | Self-reference | OA-6 |
+| Recursive schema, unnamed | `Finalize` error | OA-6 |
+| Same name, different schemas | `Finalize` error | OA-5 |
+| Refinement, default mode and strict mode | Extension and diagnostic; error | OA-7 |
+| Nullable enum | `null` in both `type` and `enum` | OA-8 |
+| Duplicate `operationId` | `Finalize` error | OA-1 |
+| Raw handler without metadata | Minimal operation and diagnostic | OA-2 |
+| OpenAPI path equal to an existing route | `Finalize` error | RT-5 |
+
+---
+
+## 16. Internal Architecture
+
+### 16.1 Components
+
+```text
+                      ┌──────────────── package goflow (public) ───────────────┐
+  application ──────▶ │ Router/RouteGroup   ProcedureBuilder   Schema types    │
+                      │ Context   Error   options                              │
+                      └───────┬───────────────────┬──────────────────┬─────────┘
+                 registration │                   │ definitions      │
+                              ▼                   ▼                  ▼
+                       ┌────────────────── finaliser ────────────────────┐
+                       │ groups → patterns → sources → bind → chains     │
+                       └───┬──────────────┬───────────────┬──────────────┘
+                           ▼              ▼               ▼
+                    internal/route  internal/validate  internal/openapi
+                      radix trees    compiled walkers    document bytes
+                           └──────── immutable table ─────┘
+                                         ▲ atomic load
+                                    ServeHTTP
+```
+
+| Component | Responsibility | Must not |
+|---|---|---|
+| Registry | Record registrations with their source location, in order | Validate or compile |
+| Finaliser | Run the steps of [Section 9.1](#91-lifecycle), collect errors and diagnostics | Run after the freeze |
+| Router core | Match method and path, extract parameters | Know about schemas or JSON |
+| Groups | Hold prefix and middleware; flattened by the finaliser | Exist at request time |
+| Endpoint | Hold definition, types, and a type-erased invoker | Contain route-specific data |
+| Middleware chain | One composed `HandlerFunc` per route | Be rebuilt per request |
+| Context | Per-request state and response helpers | Be pooled or shared |
+| Schema definitions | Immutable description tree | Hold compiled state |
+| Validator | Walk tokens, report issues, write canonical JSON | Know about HTTP |
+| Binder | Compare definitions with Go types | Run at request time |
+| Codec | Encode and decode Go values | Validate |
+| Error system | Resolve, report, and render | Expose causes |
+| OpenAPI generator | Turn registry and definitions into bytes | Read handler code or Go types beyond binding |
+| Documentation endpoint | Serve cached bytes | Render HTML |
+
+### 16.2 Crossing from generic to non-generic code
+
+`Handler[I, O]` captures `fn` in a closure with a non-generic signature and records `reflect.Type` for `I` and `O`. In outline: the closure receives the context and canonical input bytes, declares `var in I`, decodes, runs root refinements, calls `fn`, and passes the result to the encoder. Router, chain, and generator only see that closure and the two types.
+
+### 16.3 Concurrency
+
+| Data | Written | Read | Protection |
+|---|---|---|---|
+| Registry | Before the freeze | By the finaliser | Mutex |
+| Route table, validators, document | During finalisation | By all requests | Immutable; atomic publication |
+| Context | By its request | By its request | Single-goroutine rule |
+| Buffer pool | Requests | Requests | `sync.Pool`; a buffer is returned only after the write completes |
+
+Decoded values must not alias a pooled buffer. The standard decoder copies strings; `json.RawMessage` fields and custom `Codec`s are where a mistake could happen, so both need a dedicated test.
+
+### 16.4 Public API and compatibility
+
+- Public: everything in [Section 5](#5-public-api-proposal-and-go-examples). Everything else is under `internal/`.
+- Semantic versioning. During `v0.x`, breaking changes are allowed in minor releases and listed in the changelog. `v1.0.0` requires all acceptance criteria to pass and one release cycle without breaking changes.
+- `Schema` is sealed so that methods can be added. `ExternalSchema` and `Codec` are implemented by users; extend them only through optional interfaces.
+- Error codes, issue codes, and `x-goflow-*` names are public API. Messages are not.
+- CI runs an API-diff check from the first tagged release.
+- The `go` directive is raised only to a version that is still supported, in a minor release.
+
+### 16.5 Security properties
+
+Body limit on by default; bounded nesting and issue count; no client-controlled regular-expression cost, since RE2 is linear-time; no received values in errors; strict field handling; one decoding of paths. Timeouts belong to `http.Server`, and the examples set them.
+
+---
+
+## 17. Proposed Package Structure
+
+The repository is [github.com/RajaARK99/goflow](https://github.com/RajaARK99/goflow). When inspected, it was **empty**: no files, no `go.mod`, and no commits. There are no conventions to follow, so this is a proposal for a new library.
+
+The module path is case-sensitive: `go.mod` and every import must spell `RajaARK99` exactly so. The repository was private on 2026-12-31. While it is, users need read access and `GOPRIVATE=github.com/RajaARK99/*`.
+
+```text
+goflow/
+├── go.mod                    # module github.com/RajaARK99/goflow, go 1.27, no requirements
+├── LICENSE                   # MIT
+├── README.md
+├── CHANGELOG.md
+├── doc.go
+├── router.go                 # Router, RouteGroup, RouteOption
+├── options.go
+├── finalize.go
+├── procedure.go              # ProcedureBuilder, Endpoint, None
+├── middleware.go             # Middleware, FromHTTP, WrapHTTP
+├── context.go                # Context, Key
+├── response.go               # response writer wrapper
+├── errors.go                 # Error, Issue, resolution, envelope
+├── codec.go                  # Codec and the standard profile
+├── schema.go                 # Schema, Field, sources, Validator
+├── schema_string.go          # one file per schema type
+├── schema_number.go
+├── schema_object.go
+├── schema_array.go
+├── external.go               # ExternalSchema boundary
+├── openapi.go                # OpenAPIConfig, endpoint
+├── *_test.go                 # beside the code they test
+├── example_test.go
+├── internal/
+│   ├── route/                # pattern parser, tree, reference matcher for tests
+│   ├── schemadef/            # definition tree shared by the packages below
+│   ├── validate/             # compiler, token walker, formats
+│   ├── bind/                 # Go type checks
+│   └── openapi/              # document model and generator
+├── adapters/
+│   └── zog/                  # separate module; after the MVP
+├── benchmarks/               # separate module; bunrouter and Fiber live here
+├── conformance/              # separate module; JSON Schema validator for OA-1 and OA-11
+├── examples/                 # separate module; programs from Section 5
+└── docs/
+    └── goflow-specification.md
+```
+
+- The public API is one package, so users write one import. There is no `pkg/` directory; for a library it adds nothing.
+- Dependencies point one way: `goflow` → `validate`, `bind`, `openapi` → `schemadef`. `route` depends on nothing.
+- Nested modules keep test and adapter dependencies out of the core `go.mod`. A `go.work` file for local development is not committed.
+- Nested modules are tagged with their path, for example `adapters/zog/v0.1.0`.
+
+---
+
+## 18. MVP Scope and Implementation Order
+
+### 18.1 Scope
+
+| # | MVP item | Form in the first release |
+|---|---|---|
+| 1 | `net/http` integration | Implemented |
+| 2 | Static registration and finalisation | Implemented |
+| 3 | Static and parameterised routes | Implemented, with wildcards |
+| 4 | Path and query access | Implemented |
+| 5 | Route groups | Implemented |
+| 6 | Global, group, and route middleware | Implemented, with procedure level |
+| 7 | Framework context | Implemented |
+| 8 | Chainable procedures | Implemented |
+| 9 | Custom public schema library | Implemented |
+| 10 | Input validation when declared | Implemented |
+| 11 | Output validation only when declared | Implemented |
+| 12 | Strict unknown-field rejection | Implemented |
+| 13 | Application and validation errors | Implemented |
+| 14 | Panic recovery | Implemented |
+| 15 | OpenAPI generation | Implemented |
+| 16 | Configurable OpenAPI endpoint | Implemented |
+| 17 | Scalar and Swagger | **Guidance only**: the pages in [Section 13](#13-scalar-and-swagger-integration) |
+| 18 | zog adapter | **Architectural seam only**: `External` and its contract tests. The adapter module is not part of the release |
+| 19 | Tests | Implemented |
+| 20 | Benchmark suite | Implemented; results published with full disclosure |
+
+### 18.2 Order
+
+| Step | Delivers | Needs | Done when |
+|---|---|---|---|
+| 0 | Repository, licence, module path, CI | Q1, Q2 | CI runs vet, race tests, and lint on an empty package |
+| 1 | `internal/route` | 0 | RT-2 to RT-7 on the package; fuzzed against the reference matcher |
+| 2 | Context, response writer, errors, recovery | 0 | ER-1 to ER-3, ER-5 to ER-8, CTX-1 to CTX-3 |
+| 3 | Router, groups, middleware, finalisation, adapters | 1, 2 | HTTP-*, LC-*, MW-*, RT-* |
+| 4 | Schema definitions, validator, binder, `Compile` | 0, Q3 | SC-* |
+| 5 | Procedures: input | 3, 4, Q4, Q7 | PR-*, IN-*, CTX-4 |
+| 6 | Procedures: output | 5, Q6 | OUT-* |
+| 7 | OpenAPI and endpoint | 5, 6 | OA-*, DOC-1 |
+| 8 | `External` boundary | 5, 6, 7 | EXT-1 |
+| 9 | Benchmarks, conformance, examples, documentation | 7, Q5 | Every criterion in Section 6 |
+
+Steps 1, 2, and 4 are independent and can proceed in parallel. Step 3 alone is a usable router, which makes it a good first pre-release. Allocation tests start in step 1, not step 9.
+
+---
+
+## 19. Future Enhancements
+
+**None of these is in the MVP.** "Extension point" says whether the MVP must already contain something for it.
+
+| Enhancement | User value | Depends on | Architectural impact | Priority | MVP extension point |
+|---|---|---|---|---|---|
+| zog adapter release | Reuse existing zog schemas | `External` | Separate module | High | Yes: `External` |
+| Client generation | Typed clients | Stable OpenAPI | External tool reading the document | High | No; the document is enough |
+| CORS middleware | Browser clients | Middleware | Additive | High | No; global middleware already sees preflights |
+| Request ID propagation | Correlated logs | Middleware, `Key` | Additive | High | No |
+| Tracing and metrics | Observability | Error hook, `RoutePattern` | Separate modules, because of OpenTelemetry | High | Yes: hook and pattern exist |
+| Auth helpers | Less boilerplate | Middleware, `Security` | Additive | Medium | No |
+| Rate limiting | Abuse protection | Middleware; a shared store when distributed | Separate module | Medium | No |
+| Streaming and SSE | Long responses | Response writer | Needs a streaming output kind; per-event validation; 3.2 `itemSchema` | Medium | No; raw handlers can stream today |
+| File uploads | Forms and binaries | Body handling | New body source and content types | Medium | No |
+| Tri-state optional type | PATCH semantics | Binder | Additive type | Medium | No |
+| Unions and discriminators | Polymorphic payloads | Validator | New schema type; error-reporting design | Medium | No |
+| Input-aware middleware | Checks on typed input | Procedures | New typed hook between decode and handler | Medium | No |
+| Advanced hooks | Lifecycle customisation | Context | Before-write hook would affect buffering | Low | No |
+| Advanced caching | Lower load | Middleware, `ETag` | Additive | Low | No |
+| WebSockets | Bidirectional traffic | `ResponseController` hijack | Separate module | Low | No; `FromHTTP` works |
+| Webhooks | Outgoing event documentation | OpenAPI `webhooks` | Generator only | Low | No |
+| More schema adapters | Choice | `External` | Separate modules | Low | Yes: `External` |
+| Alternative schema front ends | Tags or generated code | Schema values | Additive; produces the same values | Low | No |
+| Dynamic registration | Plugins, multi-tenancy | Immutable table | Build a new table and swap the pointer; OpenAPI regenerates | Low | Yes, incidentally: atomic publication |
+
+---
+
+## 20. Confirmed Decisions and Remaining Questions
+
+### 20.1 Confirmed by the owner
+
+| Area | Decision | Where applied |
+|---|---|---|
+| Name | Goflow, package `goflow` | Throughout |
+| Core dependencies | None mandatory | HTTP-5 |
+| Schema library | Public, framework-owned | Section 7 |
+| zog | Optional, separately installable | Section 8 |
+| Client | Server-side only | Section 2.2 |
+| Scalar and Swagger | Optional, externally hosted | Section 13 |
+| Unknown object fields | Rejected by default; explicit opt-in | IN-3 |
+| Route registration | Static; finalised; immutable | Section 9.1 |
+| Input validation | When an input schema is declared | IN-1 |
+| Output validation | Only when `.Output(...)` is declared | OUT-1, OUT-2 |
+| OpenAPI | Latest stable, verified: 3.2.1 | Section 12.1 |
+| JSON | Standard library by default | Section 7.6 |
+
+Research found no contradiction that would overturn a confirmed decision. It found one hazard, in the v1 JSON defaults; see Q3, now approved.
+
+### 20.2 Decisions made in this specification
+
+These follow from the brief and the research. They stand unless the owner objects.
+
+| Decision | Main reason |
+|---|---|
+| Schema values bound to types by reflection at startup | Simplest option that keeps handlers typed |
+| Own radix tree | Syntax, envelope, and conflict control |
+| Static > parameter > wildcard, leftmost segment first | Order independence |
+| Strict trailing slash, no redirects | One URL per route; safe for non-GET |
+| `Use` applies to all routes in the group | No ordering accidents around auth |
+| Validation after procedure middleware | Authenticate before reading bodies |
+| Context not pooled | No cross-request leaks |
+| Both binding directions must match exactly | Leaked and dead fields fail at startup |
+| No automatic component names | Go refactoring does not change the API document |
+| OpenAPI endpoint off until a path is set | Exposure is a deliberate choice |
+
+### 20.3 Owner approvals
+
+The owner approved every recommendation below on 2026-12-31. They now have the same standing as the decisions in Section 20.1. The last column records what a reversal would mean.
+
+| # | Question | Approved answer | Consequence of reversing it |
+|---|---|---|---|
+| Q1 | Require **Go 1.27** as the minimum? | **Yes.** Needed for the chainable typed `.Handler`, for `GET` accepting two target types safely, and for `jsontext` | On Go 1.26, `Handler`, the route methods, and `Refine` become package functions, such as `goflow.Handle(proc, fn)`, and a JSON tokenizer must be written |
+| Q2 | What are the module path, repository, and licence? | Module and repository `github.com/RajaARK99/goflow`; **MIT** licence. The recommendation offered MIT or Apache-2.0; MIT was picked because every reference project in Section 22 with a recorded licence uses it | The licence is easy to change until others contribute. A new module path breaks every import |
+| Q3 | Accept the **JSON profile**: case-sensitive names, duplicates rejected, nil slices as `[]`? | **Yes.** The first two close a verified validation bypass | Bare v1 defaults: unvalidated input keeps the hazard, and nil slices fail declared array outputs |
+| Q4 | Use **RFC 9457** with 422 for validation failures? | **Yes** | A custom envelope, or 400 as in oRPC. Contained in one file, but it must be fixed before the first release |
+| Q5 | Accept the **benchmark targets** in Section 14.2? | **Yes**, as initial goals, revisited after step 3 | Set others; no design impact |
+| Q6 | Is validating the **encoded buffer before anything is sent** an acceptable reading of "validate before serialising the response"? | **Yes.** The client never sees invalid output, and there is one validator | A second, reflection-based validator for Go values, which would miss custom marshalers |
+| Q7 | Should strictness extend to **undeclared query parameters**? | **Yes**, for consistency with the confirmed rule | Ignore them by default. Consider this if clients or proxies append tracking parameters |
+
+**No questions remain open.** Implementation can start at step 0 of [Section 18.2](#182-order).
+
+---
+
+## 21. Test and Acceptance Plan
+
+### 21.1 Levels
+
+| Level | Covers | Tools |
+|---|---|---|
+| Unit | Tree, validator, binder, error resolution, generator | `testing`, table-driven |
+| Integration | Every table in Sections 6 and 15, through `ServeHTTP` | `httptest.NewRecorder` |
+| Server | HTTP/1.1 and HTTP/2, disconnects, deadlines, limits, `HEAD` | `httptest.NewServer`, `testing/synctest` where time is involved |
+| Compile-fail | PR-3 | `go/types` over `testdata` |
+| Fuzz | Router against a reference matcher; validator on arbitrary bytes; path decoding | `go test -fuzz` |
+| Race | Finalisation and request isolation | `go test -race` |
+| Golden | OpenAPI documents and error envelopes | `testdata/*.golden.json` |
+| Conformance | Document validity; runtime and document agreement | `conformance/` module |
+| Allocation | Targets in Section 14.2 | `testing.AllocsPerRun` |
+| Examples | Programs in Section 5 build | `examples/` module |
+
+The core tests use the standard library only.
+
+### 21.2 Properties to test
+
+1. For any route set and path, the tree and the reference matcher agree, for every registration order.
+2. For any accepted input, decoding succeeds, and re-encoding the value and validating it again also succeeds (for schemas without refinements, and types without `omitempty`).
+3. For any input, the names the decoder sees are a subset of the names the validator accepted.
+4. For any response with status 500, the body equals the fixed internal envelope.
+5. Generating the document twice gives identical bytes.
+
+### 21.3 Definition of done for the MVP
+
+- [ ] Every criterion in [Section 6](#6-functional-requirements-and-acceptance-criteria) has a test whose name contains its ID.
+- [ ] Every row in [Section 15](#15-edge-cases) has a test.
+- [ ] `go vet`, `staticcheck`, `govulncheck`, and `go test -race ./...` pass on Linux, macOS, and Windows with the minimum and the latest Go version.
+- [ ] Each fuzz target runs for 10 minutes without a finding before a release.
+- [ ] `go list -m all` in the core module lists only the module itself.
+- [ ] Statement coverage is at least 90 % in `internal/route`, `internal/validate`, and `internal/bind`.
+- [ ] The example document passes OA-1 and renders in the pinned Scalar and Swagger UI versions (manual check).
+- [ ] The benchmark report includes every disclosure item of [Section 14.5](#145-methodology).
+- [ ] Every exported identifier has a doc comment.
+
+---
+
+## 22. References
+
+All accessed on 2026-12-30. Repository files were read in a shallow clone at the commit shown. "Docs source" means the source file of the published page.
+
+### 22.1 oRPC — MIT — commit `ade7b79` (v2 beta)
+
+Files under [`apps/content/docs`](https://github.com/middleapi/orpc/tree/ade7b795f5ea1ce41595886c51cd1feb71566637/apps/content/docs), published at [orpc.dev](https://orpc.dev/docs/procedure):
+`procedure.mdx`, `middleware.mdx`, `error-handling.mdx`, `openapi/routing.mdx` (beginning), `openapi/input-and-output-mapping.mdx`, `openapi/specification.mdx`, `plugins/response-validation.mdx`; excerpts of `openapi/scalar.mdx`, `openapi/handler.mdx`, and `adapters/node-http.mdx`, which add no claims here.
+Source: `packages/openapi/src/openapi-generator.ts` (version default), `packages/server/src/procedure-client.ts` (validation error code), `packages/client/src/error.ts`.
+
+### 22.2 Fiber — MIT — commit `c44fd18`
+
+[`docs/guide/routing.md`](https://github.com/gofiber/fiber/blob/c44fd18/docs/guide/routing.md), [`docs/guide/grouping.md`](https://github.com/gofiber/fiber/blob/c44fd18/docs/guide/grouping.md), and the "Zero Allocation" part of [`docs/intro.md`](https://github.com/gofiber/fiber/blob/c44fd18/docs/intro.md), published at [docs.gofiber.io](https://docs.gofiber.io/guide/routing).
+Source: `go.mod`; matches for the route tree in `app.go`, `ctx.go`, and `router.go` (searched, not read in full).
+
+### 22.3 bunrouter — MIT — commit `d3ef29e` (v1.0.23)
+
+[`router.go`](https://github.com/uptrace/bunrouter/blob/d3ef29e/router.go), [`node.go`](https://github.com/uptrace/bunrouter/blob/d3ef29e/node.go), [`group.go`](https://github.com/uptrace/bunrouter/blob/d3ef29e/group.go), `config.go`, `request.go` (first part), `bench_test.go`, `README.md`.
+Docs: [Golang HTTP router](https://bunrouter.uptrace.dev/guide/golang-router.html).
+
+### 22.4 zog and ZSS — MIT — commit `2434a9a` (main); probed at v0.24.0
+
+[`docs/docs/experimental/zss.md`](https://github.com/Oudwins/zog/blob/2434a9a/docs/docs/experimental/zss.md), `docs/docs/core-concepts/2-parsing-vs-validation.md`, `docs/docs/philosophy/core-design-decisions.md`, `docs/docs/advanced/performance.md`, `docs/docs/packages/zjson.md`, part of `docs/docs/reference.md`, `CHANGELOG.md` (recent releases), `LICENSE`, `go.mod`. Published at [zog.dev](https://zog.dev).
+Source: `zogSchema.go`, `struct_strict.go`, `struct_typed.go` and `toZSS.go` (first parts), `schema_for.go`, `parsers/zjson/parseJson.go`, `pkgs/zss/core/zss_structures.go`, `pkgs/zss/jsonschema/jsonschema.go`, `pkgs/zss/jsonschema/draft2020_12/jsonschema.go`.
+At tag v0.24.0, from the module cache: `go.mod`, `pkgs/zss/regexconv/regexconv.go`, and the declarations in `struct.go` and `toZSS.go`.
+
+### 22.5 Zod — MIT — commit `43ef188` (v4)
+
+[`packages/docs/content/api.mdx`](https://github.com/colinhacks/zod/blob/43ef188/packages/docs/content/api.mdx) (objects, emails, refinements, defaults) and [`json-schema.mdx`](https://github.com/colinhacks/zod/blob/43ef188/packages/docs/content/json-schema.mdx), published at [zod.dev/api](https://zod.dev/api) and [zod.dev/json-schema](https://zod.dev/json-schema).
+
+### 22.6 OpenAPI
+
+- [OpenAPI Specification v3.2.1](https://spec.openapis.org/oas/v3.2.1.html): OpenAPI Object, Paths Object, Path Item Object, Operation Object, and the opening of Schema Object, read in [`versions/3.2.1.md`](https://github.com/OAI/OpenAPI-Specification/blob/3.2.1/versions/3.2.1.md)
+- [Specification versions and schema iterations](https://spec.openapis.org/oas/)
+- [Releases](https://github.com/OAI/OpenAPI-Specification/releases)
+
+### 22.7 Scalar and Swagger UI
+
+- Scalar, commit `63c27ef`: [`documentation/guides/api-references/getting-started.md`](https://github.com/scalar/scalar/blob/63c27ef/documentation/guides/api-references/getting-started.md); searched, not read in full: `documentation/configuration.md`, `documentation/openapi.md`, `packages/openapi-parser/README.md`
+- Swagger UI, commit `df77f07`: [`README.md`](https://github.com/swagger-api/swagger-ui/blob/df77f07/README.md) (compatibility), [`docs/usage/installation.md`](https://github.com/swagger-api/swagger-ui/blob/df77f07/docs/usage/installation.md), [`docs/usage/cors.md`](https://github.com/swagger-api/swagger-ui/blob/df77f07/docs/usage/cors.md), `src/core/plugins/oas32/fn.js`
+
+### 22.8 Go
+
+- [Go 1.27 release notes](https://go.dev/doc/go1.27): generic methods, `encoding/json/v2`, `jsontext`, allocation changes
+- [Go specification](https://go.dev/ref/spec), method and type parameter declarations (searched); [release policy](https://go.dev/doc/devel/release)
+- [`net/http`](https://pkg.go.dev/net/http): `Handler`, `ServeMux` patterns, `TimeoutHandler`, `Request.SetPathValue`
+- [`encoding/json`](https://pkg.go.dev/encoding/json): "Migrating to v2"; [`encoding/json/v2`](https://pkg.go.dev/encoding/json/v2): `MatchCaseInsensitiveNames`, `RejectUnknownMembers`
+
+Standard-library documentation was read from the Go 1.27.5 installation.
+
+### 22.9 RFCs
+
+- [RFC 9457, Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457), section 3
+- [RFC 9110, HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110), sections 15.5.6 and 15.5.21
+
+Cited for definitions, not read for this document: RFC 6901 (JSON Pointer), RFC 3339, RFC 3986, and the WHATWG HTML email pattern. The implementer must take exact rules from those texts.
+
+### 22.10 Local probes
+
+Run in a temporary directory with Go 1.27.5 on Windows; no code was added to the repository.
+
+| Probe | Result |
+|---|---|
+| Generic method with inferred type arguments | Compiles |
+| v1 handling of mis-cased and duplicate names | As in Section 7.6 |
+| Standard-library options for the JSON profile | All three behaviours confirmed |
+| `1.0` into `int` | Decoding error |
+| `jsontext.Decoder` | Rejects duplicate names; `StackPointer` gives RFC 6901 pointers |
+| `URL.Path` and `URL.RawPath` for encoded paths | As in Section 9.5 |
+| Lookahead in `regexp` | Rejected |
+| `GOEXPERIMENT=nojsonv2` | `jsontext` and `json/v2` do not build |
+| zog v0.24.0 parse and JSON Schema conversion | As in Section 3.4 |
+| Declarations and Go examples in this document | Type-checked against stubs, with zog v0.24.0 for Section 8.3 |
+| OpenAPI excerpt in Section 12.7 | Valid against the official 3.2 `schema/2026-11-12` and `schema-base/2026-11-12`, after adding the components the excerpt omits |
