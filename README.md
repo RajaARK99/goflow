@@ -2,9 +2,13 @@
 
 A schema-driven HTTP API framework for Go, built on `net/http` with no third-party dependencies.
 
-> **Early development.** Routing, middleware, error handling, schemas, typed procedures, and OpenAPI generation work. The API may still change before the first release. See the [specification](docs/goflow-specification.md).
+> **Version 0.x.** The API may still change between minor versions. The [changelog](CHANGELOG.md) lists every breaking change.
 
-Requires Go 1.27 or later.
+```sh
+go get github.com/RajaARK99/goflow
+```
+
+Requires Go 1.27 or later. The [examples](examples) are complete programs, and the [specification](docs/goflow-specification.md) explains the design.
 
 ```go
 package main
@@ -122,7 +126,11 @@ Schemas written with [zog](https://github.com/Oudwins/zog) can be used as they a
 goflow.Procedure().InputExternal(zogadapter.Struct[Signup](signupSchema))
 ```
 
-zog's own rules apply: fields are optional unless `Required`, unknown fields are ignored unless the schema is `Strict`, and values are converted. Other libraries can be connected by implementing `goflow.ExternalSchema`. The module can be installed once Goflow has a tagged release.
+```sh
+go get github.com/RajaARK99/goflow/adapters/zog
+```
+
+zog's own rules apply: fields are optional unless `Required`, unknown fields are ignored unless the schema is `Strict`, and values are converted. Other libraries can be connected by implementing `goflow.ExternalSchema`.
 
 ## Performance
 
@@ -135,6 +143,7 @@ go vet ./...
 go test ./...          # add -race where a C compiler is available
 (cd conformance && go test ./...)   # compares with independent validators
 (cd adapters/zog && go test ./...)
+(cd examples && go test ./...)
 ```
 
 [MIT](LICENSE)
