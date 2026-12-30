@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/RajaARK99/goflow/internal/ordered"
+	"github.com/RajaARK99/goflow/internal/regexsyntax"
 )
 
 // ToJSONSchema converts a schema to JSON Schema draft 2020-12, like
@@ -402,7 +403,7 @@ func (c *JSONSchemas) stringRules(out *ordered.Object, n *node, path string) {
 				out.Set("format", ch.str)
 			}
 		case opRegex:
-			if !isPortable(ch.str) {
+			if !regexsyntax.IsPortable(ch.str) {
 				out.Set("x-goflow-pattern", ch.str)
 				c.limit("unrepresentable_pattern", path, "the pattern %q uses syntax that JSON Schema does not have", ch.str)
 				continue
@@ -548,38 +549,4 @@ func (c *JSONSchemas) refinements(out *ordered.Object, n *node, path string) {
 	} else {
 		out.Set("x-goflow-refinements", true)
 	}
-}
-
-// isPortable reports whether an RE2 expression means the same in ECMA-262
-// with the "u" flag, which JSON Schema recommends. It is conservative.
-func isPortable(expr string) bool {
-	for i := 0; i < len(expr); i++ {
-		rest := expr[i:]
-		switch {
-		case strings.HasPrefix(rest, "[["), strings.HasPrefix(rest, "[^["):
-			return false // may be a class such as [[:alpha:]]
-		case strings.HasPrefix(rest, "[:"):
-			return false
-		case strings.HasPrefix(rest, "(?"):
-			if !strings.HasPrefix(rest, "(?:") && !strings.HasPrefix(rest, "(?<") {
-				return false
-			}
-		case expr[i] == '\\':
-			i++
-			if i == len(expr) {
-				return false
-			}
-			switch next := expr[i]; {
-			case strings.IndexByte("dDwWsSbBnrtfv", next) >= 0:
-			case next == 'x' || next == 'p' || next == 'P':
-				// \x41 and \p{L} are common to both; \x{41} and \pL are not.
-				if brace := i+1 < len(expr) && expr[i+1] == '{'; brace == (next == 'x') {
-					return false
-				}
-			case isAlnum(next):
-				return false
-			}
-		}
-	}
-	return true
 }

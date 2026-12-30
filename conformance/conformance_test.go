@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -33,6 +34,16 @@ type getUser struct {
 	ID     int64    `json:"id"`
 	Fields []string `json:"fields"`
 	Trace  string   `json:"trace"`
+}
+
+// external stands for the schema of another library.
+type external struct{}
+
+func (external) Bind(reflect.Type) error               { return nil }
+func (external) DecodeJSON(data []byte, dst any) error { return json.Unmarshal(data, dst) }
+func (external) CheckJSON([]byte) error                { return nil }
+func (external) JSONSchema() (json.RawMessage, []string, error) {
+	return json.RawMessage(`{"type":"object","properties":{"id":{"type":"integer"},"next":{"$ref":"#"},"kid":{"$ref":"#/$defs/Kid"}},"required":["id","kid"],"$defs":{"Kid":{"type":"string","pattern":"(?i)a"}}}`), []string{"is lenient"}, nil
 }
 
 func exampleAPI(t testing.TB) *goflow.Router {
@@ -68,6 +79,8 @@ func exampleAPI(t testing.TB) *goflow.Router {
 		Handler(func(*goflow.Context, getUser) (user, error) { return user{}, nil }))
 	api.Handle("QUERY", "/users", goflow.Procedure().Handler(func(*goflow.Context, map[string]any) ([]user, error) { return nil, nil }))
 	api.Handle("PURGE", "/users", goflow.Procedure().Deprecated().Handler(func(*goflow.Context, goflow.None) (goflow.None, error) { return goflow.None{}, nil }))
+	api.PUT("/external/:id", goflow.Procedure().InputExternal(external{}).OutputExternal(external{}).
+		Handler(func(_ *goflow.Context, in map[string]any) (map[string]any, error) { return in, nil }))
 	api.GET("/files/*path", func(c *goflow.Context) error { return c.NoContent() })
 	return api
 }

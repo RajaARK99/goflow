@@ -30,6 +30,9 @@ jobs:
       - name: Conformance
         working-directory: conformance
         run: go vet ./... && go test ./...
+      - name: zog adapter
+        working-directory: adapters/zog
+        run: go vet ./... && go test -race ./...
       - name: Fuzz briefly
         run: |
           go test ./internal/route -run '^$' -fuzz FuzzTreeAgainstReference -fuzztime 15s
