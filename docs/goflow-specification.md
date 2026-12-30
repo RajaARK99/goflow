@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Project** | Goflow, Go package `goflow` |
-| **Status** | Specification, approved. Steps 0 to 7 of [Section 18.2](#182-order) (setup, router, middleware, errors, schema library, procedures, OpenAPI) are implemented. Of the last step, the benchmark suite and the conformance tests exist. External schemas do not |
+| **Status** | Specification, approved. Steps 0 to 8 of [Section 18.2](#182-order) are implemented, with the zog adapter in addition. Of step 9, the examples module and the changelog are missing |
 | **Research and access date** | 2026-12-30 |
 | **Verified against** | Go 1.27.5, OpenAPI 3.2.1, Fiber v3.8.0, bunrouter v1.0.23, zog v0.24.0, Zod v4.6.7, oRPC v1.17.4 / v2 beta |
 | **Module path** | `github.com/RajaARK99/goflow` |
@@ -1247,46 +1247,43 @@ Schemas are immutable: every builder method returns a copy. Compiled validators 
 
 ### 8.1 Position
 
-| | |
-|---|---|
-| **In the MVP** | The `ExternalSchema` boundary in the core, and its contract tests |
-| **Not in the MVP** | The adapter itself. It is designed here and released separately |
-| **Proposed module** | `github.com/RajaARK99/goflow/adapters/zog`, own `go.mod` |
-| **Proposed package name** | `zogadapter` |
+**Implemented.** The core has the boundary, `ExternalSchema`. The adapter is the module `github.com/RajaARK99/goflow/adapters/zog`, package `zogadapter`, with its own `go.mod`. A user who never imports it never downloads zog.
 
-A nested module keeps zog out of the core `go.mod`. A user who never imports the adapter never downloads zog.
+Until Goflow has a tagged release, the adapter refers to the core with a `replace` directive, which only works inside this repository. The release process must tag the core first, put that version into the adapter's `go.mod`, and then tag `adapters/zog/vX.Y.Z`.
 
 ### 8.2 The boundary
 
 <!-- api -->
 ```go
-// ExternalSchema connects another schema library. Implementations must be
-// safe for concurrent use. Validation failures are returned as an *Error
-// from ValidationFailed; any other error is an internal failure.
+// ExternalSchema connects a schema of another library to procedures. It must
+// be safe for concurrent use. Data that does not satisfy the schema is
+// reported as a *z.Error. Any other error is an internal failure.
 type ExternalSchema interface {
-	// DecodeJSON validates data and stores the result in dst, a pointer to I.
-	DecodeJSON(data []byte, dst any) error
-
-	// ValidateValue checks a handler result, passed as a pointer to O.
-	ValidateValue(v any) error
-
-	// Bind is called once by Finalize with the Go type in use.
+	// Bind is called while the router is finalized. It reports whether values
+	// that the schema accepts can be stored in a t.
 	Bind(t reflect.Type) error
-
-	// JSONSchema returns a draft 2020-12 schema and what it could not express.
-	JSONSchema() (schema []byte, limitations []string, err error)
+	// DecodeJSON checks valid JSON and stores the result in dst.
+	DecodeJSON(data []byte, dst any) error
+	// CheckJSON checks the JSON form of a result.
+	CheckJSON(data []byte) error
+	// JSONSchema returns the schema in draft 2020-12, and describes what that
+	// cannot express.
+	JSONSchema() (schema json.RawMessage, limitations []string, err error)
 }
 
-// ValidationFailed builds the error for a set of issues.
-func ValidationFailed(issues ...z.Issue) *Error
-
-// InputExternal and OutputExternal are used in place of Input and Output,
-// because z.Schema is implemented by the package z only.
 func (b ProcedureBuilder) InputExternal(s ExternalSchema, opts ...InputOption) ProcedureBuilder
 func (b ProcedureBuilder) OutputExternal(s ExternalSchema, opts ...OutputOption) ProcedureBuilder
 ```
 
-An external schema can only be the root of an input or output, not a field inside a Goflow object. Text sources are passed as JSON strings, because Goflow cannot see the field kinds; zog coerces them. Undeclared query keys are passed through for the external schema to judge. Duplicate names in the body are still rejected before the external schema runs.
+Goflow cannot see the fields of an external schema. Therefore:
+
+- An external schema is the whole input or output, not a field of a Goflow object.
+- Path parameters are always input. For `GET`, `HEAD`, and `DELETE`, so is every query key; for other methods, the JSON body and the query keys named by `FromQuery`.
+- Values from outside the body are passed as JSON text, and as an array if a query key is repeated. The library converts them.
+- The body and the query cannot replace a path parameter or a header; an attempt is reported as `unrecognized_keys`.
+- Whether other unknown fields are refused is up to the library.
+- Duplicate names and malformed JSON are refused before the library sees the data.
+- In OpenAPI, definitions of the external schema become components named after the operation, such as `createUserInput.Address`.
 
 ### 8.3 Using zog schemas
 
@@ -1345,24 +1342,22 @@ func Struct[T any](s *z.StructSchema) goflow.ExternalSchema
 
 zog's main branch splits this type into `StructSchema[T]` and `DynamicStructSchema`. When that is released, a new adapter version changes the parameter type and adds a second constructor.
 
-- **Validation is reused, not translated.** Input goes through zog's own `Parse`, output through `Validate`. Rules cannot drift from zog's behaviour.
+- **Validation is reused, not translated.** Input and output both go through zog's own `Parse`. Output is parsed in its encoded form, because `Validate` cannot tell zero values from missing ones and may change the value.
 - **OpenAPI is translated** through `EXPERIMENTAL_TO_ZSS[T]` and zog's ZSS-to-JSON-Schema converter.
-- **Issues are mapped**: zog's path is kept, its code is prefixed (`zog.min`), and its message becomes `message`.
-- `Validate` receives a pointer and can apply defaults to it. The adapter passes a copy, so the handler's value is not changed.
+- **Issues are mapped**: zog's path is kept, its code is prefixed (`zog.min`), and its message becomes `message`. They are sorted by path, because zog reports them in random order.
+- **Two defects of zog v0.24.0 are worked around.** It ignores `json` tags below the first level, so the adapter names nested values itself. Its JSON reader turns numbers into `float64`, so the adapter reads whole numbers exactly.
 
 ### 8.4 Unsupported and lossy mappings
 
 | zog behaviour | Effect | Handling |
 |---|---|---|
-| Not strict unless `.Strict()` | Unknown fields accepted, unlike Goflow | `not_strict` diagnostic when the converted schema lacks `additionalProperties: false` |
-| Coerces input, for example `"20"` to `20` | Accepts more than the document says | Documented; reported as a limitation |
-| `Validate` treats zero values as missing | A legitimate `0`, `""`, or `false` in a required output field fails with a 500 | Documented; recommend pointers, or Goflow schemas for outputs |
-| `z.Int()` converts to `type: number` | Imprecise documentation | Corrected to `integer` from the Go model type |
-| Custom tests vanish from the ZSS conversion | Documentation too permissive | Limitation reported by inspecting the ZSS processors |
-| Transforms, preprocessors, boxed schemas | Output differs from input | Limitation reported |
-| Pattern flags such as `(?i)` | Not valid ECMA-262 | Pattern replaced by an extension ([Section 12.6](#126-constraints-that-cannot-be-represented)) |
-| `format: "ip"` | Not a standard JSON Schema format | Passed through with a diagnostic |
-| ZSS is experimental | A zog release can break OpenAPI output | Pin the zog version; golden-file tests in the adapter |
+| Not strict unless `.Strict()`, at every level | Unknown fields are ignored, unlike in Goflow | Limitation reported for each object |
+| Converts input: `"20"` and even `20.7` become `20` | Accepts more than the document says | Limitation reported |
+| `z.Int()` converts to `type: number` | Imprecise documentation | Corrected to `integer` from the Go type |
+| Custom tests and some built-in ones (`prefix`, `suffix`, `contained`, …) are left out of the conversion | Documentation too permissive | Limitation reported |
+| Transforms and preprocessors | Output differs from input | Limitation reported |
+| Pattern flags such as `(?i)` | Not valid ECMA-262 | `x-goflow-pattern` instead ([Section 12.6](#126-constraints-that-cannot-be-represented)) |
+| ZSS is experimental, and the adapter uses the package `pkgs/internals` | A zog release can break the adapter | The version is pinned; tests cover both |
 
 ### 8.5 Licensing and copying
 
@@ -2189,7 +2184,7 @@ goflow/
 │   ├── jsonx/                # JSON settings shared by goflow and z
 │   └── openapi/              # document model and generator
 ├── adapters/
-│   └── zog/                  # separate module; after the MVP
+│   └── zog/                  # separate module
 ├── benchmarks/               # separate module; bunrouter and Fiber live here
 ├── conformance/              # separate module; JSON Schema validator for OA-1 and OA-11
 ├── examples/                 # separate module; programs from Section 5
@@ -2227,7 +2222,7 @@ goflow/
 | 15 | OpenAPI generation | Implemented |
 | 16 | Configurable OpenAPI endpoint | Implemented |
 | 17 | Scalar and Swagger | **Guidance only**: the pages in [Section 13](#13-scalar-and-swagger-integration) |
-| 18 | zog adapter | **Architectural seam only**: `External` and its contract tests. The adapter module is not part of the release |
+| 18 | zog adapter | Implemented as a separate module, earlier than planned |
 | 19 | Tests | Implemented |
 | 20 | Benchmark suite | Implemented; results published with full disclosure |
 
@@ -2256,7 +2251,6 @@ Steps 1, 2, and 4 are independent and can proceed in parallel. Step 3 alone is a
 
 | Enhancement | User value | Depends on | Architectural impact | Priority | MVP extension point |
 |---|---|---|---|---|---|
-| zog adapter release | Reuse existing zog schemas | `External` | Separate module | High | Yes: `External` |
 | Client generation | Typed clients | Stable OpenAPI | External tool reading the document | High | No; the document is enough |
 | CORS middleware | Browser clients | Middleware | Additive | High | No; global middleware already sees preflights |
 | Request ID propagation | Correlated logs | Middleware, `Key` | Additive | High | No |
@@ -2272,7 +2266,7 @@ Steps 1, 2, and 4 are independent and can proceed in parallel. Step 3 alone is a
 | Advanced caching | Lower load | Middleware, `ETag` | Additive | Low | No |
 | WebSockets | Bidirectional traffic | `ResponseController` hijack | Separate module | Low | No; `FromHTTP` works |
 | Webhooks | Outgoing event documentation | OpenAPI `webhooks` | Generator only | Low | No |
-| More schema adapters | Choice | `External` | Separate modules | Low | Yes: `External` |
+| More schema adapters | Choice | `ExternalSchema` | Separate modules | Low | Yes: `ExternalSchema` |
 | Alternative schema front ends | Tags or generated code | Schema values | Additive; produces the same values | Low | No |
 | Dynamic registration | Plugins, multi-tenancy | Immutable table | Build a new table and swap the pointer; OpenAPI regenerates | Low | Yes, incidentally: atomic publication |
 

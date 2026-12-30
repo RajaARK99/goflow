@@ -114,6 +114,16 @@ createUser := goflow.Procedure().
 - `goflow.Hidden()` leaves a route out.
 - To show the document in Scalar or Swagger UI, add one of the pages in [section 13 of the specification](docs/goflow-specification.md#13-scalar-and-swagger-integration) to your application.
 
+### Schemas of zog
+
+Schemas written with [zog](https://github.com/Oudwins/zog) can be used as they are, through the separate module `adapters/zog`:
+
+```go
+goflow.Procedure().InputExternal(zogadapter.Struct[Signup](signupSchema))
+```
+
+zog's own rules apply: fields are optional unless `Required`, unknown fields are ignored unless the schema is `Strict`, and values are converted. Other libraries can be connected by implementing `goflow.ExternalSchema`. The module can be installed once Goflow has a tagged release.
+
 ## Performance
 
 On a laptop, checking and decoding 1 KB of JSON took about 1.5 times as long as `json.Unmarshal` alone. Routing was as fast as `http.ServeMux` or faster, and 1.8 to 3.5 times as fast as chi; bunrouter was faster than Goflow. [benchmarks/README.md](benchmarks/README.md) has all results and their limits.
@@ -123,7 +133,8 @@ On a laptop, checking and decoding 1 KB of JSON took about 1.5 times as long as 
 ```sh
 go vet ./...
 go test ./...          # add -race where a C compiler is available
-cd conformance && go test ./...   # compares with independent validators
+(cd conformance && go test ./...)   # compares with independent validators
+(cd adapters/zog && go test ./...)
 ```
 
 [MIT](LICENSE)
