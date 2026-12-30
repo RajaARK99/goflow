@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Project** | Goflow, Go package `goflow` |
-| **Status** | Specification, approved. Steps 0 to 8 of [Section 18.2](#182-order) are implemented, with the zog adapter in addition. Of step 9, the examples module and the changelog are missing |
+| **Status** | Specification, approved. Steps 0 to 8 of [Section 18.2](#182-order) are implemented, with the zog adapter in addition. Step 9 is complete with the release 0.1.0 |
 | **Research and access date** | 2026-12-30 |
 | **Verified against** | Go 1.27.5, OpenAPI 3.2.1, Fiber v3.8.0, bunrouter v1.0.23, zog v0.24.0, Zod v4.6.7, oRPC v1.17.4 / v2 beta |
 | **Module path** | `github.com/RajaARK99/goflow` |
@@ -1249,7 +1249,7 @@ Schemas are immutable: every builder method returns a copy. Compiled validators 
 
 **Implemented.** The core has the boundary, `ExternalSchema`. The adapter is the module `github.com/RajaARK99/goflow/adapters/zog`, package `zogadapter`, with its own `go.mod`. A user who never imports it never downloads zog.
 
-Until Goflow has a tagged release, the adapter refers to the core with a `replace` directive, which only works inside this repository. The release process must tag the core first, put that version into the adapter's `go.mod`, and then tag `adapters/zog/vX.Y.Z`.
+The adapter's `go.mod` names the version of the core that it needs. Its `replace` directive only has an effect inside this repository. `RELEASING.md` describes the order of a release.
 
 ### 8.2 The boundary
 
@@ -2046,7 +2046,7 @@ Each row is a required test. The last column gives the governing requirement.
 | Limit exceeded, with chunked encoding | 413 | IN-9 |
 | `text/plain`, or a form post | 415 | IN-10 |
 | 1,000 invalid fields | 100 issues, then stop | IN-5 |
-| 10,000 nested arrays | 400 `malformed_json`, bounded stack | IN-2 |
+| Nesting deeper than 128 levels inside a schema, or 10,000 elsewhere | 400 `malformed_json`, bounded stack | IN-2 |
 
 Requiring a JSON content type also means a cross-site HTML form cannot reach a JSON procedure without a CORS preflight.
 
@@ -2187,7 +2187,7 @@ goflow/
 │   └── zog/                  # separate module
 ├── benchmarks/               # separate module; bunrouter and Fiber live here
 ├── conformance/              # separate module; JSON Schema validator for OA-1 and OA-11
-├── examples/                 # separate module; programs from Section 5
+├── examples/                 # separate module; programs from this specification
 └── docs/
     └── goflow-specification.md
 ```
@@ -2411,7 +2411,7 @@ The core tests use the standard library only.
 
 ### 21.3 Definition of done for the MVP
 
-- [ ] Every criterion in [Section 6](#6-functional-requirements-and-acceptance-criteria) has a test whose name contains its ID.
+- [ ] Every criterion in [Section 6](#6-functional-requirements-and-acceptance-criteria) has a test whose name contains its ID or that is listed in [Section 21.4](#214-tests-with-other-names).
 - [ ] Every row in [Section 15](#15-edge-cases) has a test.
 - [ ] `go vet`, `staticcheck`, `govulncheck`, and `go test -race ./...` pass on Linux, macOS, and Windows with the minimum and the latest Go version.
 - [ ] Each fuzz target runs for 10 minutes without a finding before a release.
@@ -2420,6 +2420,28 @@ The core tests use the standard library only.
 - [ ] The example document passes OA-1 and renders in the pinned Scalar and Swagger UI versions (manual check).
 - [ ] The benchmark report includes every disclosure item of [Section 14.5](#145-methodology).
 - [ ] Every exported identifier has a doc comment.
+
+### 21.4 Tests with other names
+
+| Criteria | Tests |
+|---|---|
+| LC-6 | Review: `Router.ServeHTTP` loads the table through an `atomic.Pointer` and takes no lock afterwards |
+| PR-2 | `ExampleProcedure`, and the programs in `examples` |
+| IN-1, IN-2, IN-5, IN-8 | `TestIN_InvalidBodies` |
+| IN-3, IN-6 | `TestIN_InvalidBodies`, `TestEdgeCases`; in `z`, the groups `strip`, `loose`, and `nested` of `TestConformsToZod` |
+| IN-4 | `TestIN_InvalidBodies`; in `z`, `TestNoCaseFoldingBypass` |
+| OUT-1 to OUT-5 | `TestOUT_Validation` |
+| ER-1 | The helper `wantProblem`, which all tests of error responses use |
+| OA-5 | `TestOpenAPIErrors`; in `z`, `TestJSONSchemaComponents` and `TestCollisionInsideItself` |
+| OA-6 | In `z`, `TestJSONSchemaRecursion` and `TestRecursiveDefinitionsUsedTwice`; the conformance module |
+| SC-1, SC-2, SC-9 | `TestConformsToZod` |
+| SC-3 | `TestGoTypes`, `TestBindingErrors` |
+| SC-4 | `TestSchemasAreImmutable` |
+| SC-5 | `TestDefinitionErrors` |
+| SC-6 | `TestConformsToZod`, `TestSuperRefine` |
+| SC-7 | All tests in `z` |
+| SC-8 | `FuzzParse`, `FuzzText`, `FuzzSyntax` |
+| SC-10 | `TestMessagePrecedence` |
 
 ---
 

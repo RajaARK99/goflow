@@ -1,0 +1,23 @@
+# Changelog
+
+This project follows [Semantic Versioning](https://semver.org). Until 1.0.0, a minor version may contain breaking changes, which are listed here.
+
+## 0.1.0 - 2026-12-31
+
+The first release. It needs Go 1.27 or later.
+
+### Added
+
+- **Router** on `net/http`: `:name` parameters and `*name` wildcards, groups, and middleware for routers, groups, routes, and procedures. The order of registration does not matter. `Finalize` reports all mistakes at once, with their location.
+- **Procedures** with typed input and output. Input is collected from the path, query, headers, and JSON body. Output is checked if a schema is declared.
+- **Schema library `z`**, modelled on Zod v4, with its rules, error codes, and messages. Custom messages can be set per rule, per schema, and per request. It works without the framework.
+- **OpenAPI 3.2.1** documents, generated from the routes and schemas.
+- **Errors** in the form of RFC 9457, with stable codes. Unknown errors and panics are logged and answered with a generic 500.
+- **Adapters** for `net/http` handlers and middleware, and for schemas of other libraries. The module `adapters/zog` connects [zog](https://github.com/Oudwins/zog) 0.24.
+
+### Known limits
+
+- No unions, tuples, or schemas that change the type of a value.
+- No file uploads, streaming helpers, WebSockets, or CORS middleware. Handlers and middleware for `net/http` can fill these gaps.
+- OAuth 2.0 flows cannot be described in the OpenAPI document.
+- It does not build with `GOEXPERIMENT=nojsonv2`.
