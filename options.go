@@ -3,6 +3,8 @@ package goflow
 import (
 	"errors"
 	"log/slog"
+
+	"github.com/RajaARK99/goflow/z"
 )
 
 const defaultMaxBody = 1 << 20
@@ -16,6 +18,7 @@ type config struct {
 	mapError     func(error) *Error
 	handleError  func(*Context, *Error)
 	hook         func(*Context, ErrorEvent)
+	messages     func(*Context, z.Issue) string
 	registerErrs []error
 }
 
@@ -54,6 +57,13 @@ func WithErrorMapper(fn func(err error) *Error) Option {
 // sent.
 func WithErrorHandler(fn func(ctx *Context, e *Error)) Option {
 	return func(c *config) { c.handleError = fn }
+}
+
+// WithMessages supplies messages for input issues whose rule and schema have
+// none, for example in the language of the user. Returning "" selects the
+// English text.
+func WithMessages(fn func(ctx *Context, iss z.Issue) string) Option {
+	return func(c *config) { c.messages = fn }
 }
 
 // WithErrorHook observes every failed request exactly once, before the

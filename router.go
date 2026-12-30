@@ -44,6 +44,7 @@ type registration struct {
 	method  string
 	path    string
 	handler HandlerFunc
+	proc    *Endpoint // instead of handler
 	cfg     routeConfig
 	at      string // file:line of the registration
 }
@@ -56,7 +57,7 @@ type routeConfig struct {
 
 // RouteTarget is what can be attached to a route.
 type RouteTarget interface {
-	func(*Context) error | HandlerFunc
+	func(*Context) error | HandlerFunc | *Endpoint
 }
 
 // RouteOption configures one route.
@@ -132,6 +133,8 @@ func (g *RouteGroup) Handle[T RouteTarget](method, path string, target T, opts .
 		reg.handler = h
 	case HandlerFunc:
 		reg.handler = h
+	case *Endpoint:
+		reg.proc = h
 	}
 	for _, opt := range opts {
 		opt(&reg.cfg)

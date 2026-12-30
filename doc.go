@@ -12,6 +12,14 @@
 //	}
 //	log.Fatal(http.ListenAndServe(":8080", api))
 //
+// A procedure adds typed input and output with schemas of the package z:
+//
+//	getUser := goflow.Procedure().
+//		Input(GetUserSchema).
+//		Output(UserSchema).
+//		Handler(func(ctx *goflow.Context, in GetUser) (User, error) { ... })
+//	api.GET("/users/:id", getUser)
+//
 // Handlers return errors. An [Error] becomes an RFC 9457 problem response;
 // any other error becomes a generic 500 and is only logged.
 //

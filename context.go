@@ -29,6 +29,7 @@ type Context struct {
 	paramBuf [8]string
 	allow    string
 	query    url.Values
+	queryErr error
 	values   []contextValue
 
 	maxBody int64
@@ -75,7 +76,7 @@ func (c *Context) Query(name string) string { return c.QueryValues().Get(name) }
 // QueryValues returns all query parameters. Malformed pairs are left out.
 func (c *Context) QueryValues() url.Values {
 	if c.query == nil {
-		c.query = c.req.URL.Query()
+		c.query, c.queryErr = url.ParseQuery(c.req.URL.RawQuery)
 	}
 	return c.query
 }
