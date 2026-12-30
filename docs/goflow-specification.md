@@ -2332,7 +2332,7 @@ The owner asked for a schema library "exactly like Zod v4", with custom error me
 | `1.0` as an integer | Accepted |
 | Audience | A public library under MIT, starting at `v0.x`. The repository stays private until the first usable release |
 | Build order | Setup and router first, then the schema library |
-| Delivery | One branch and pull request per stage. CI runs on Linux only at first |
+| Delivery | One branch and pull request per stage. The checks run locally before each pull request; CI starts only by hand |
 
 **Known differences from Zod**
 
