@@ -114,6 +114,15 @@ func (n *node) known(names []string) {
 	}
 }
 
+// Fields returns the names of the fields in order.
+func (s *ObjectSchema) Fields() []string {
+	names := make([]string, len(s.n.fields))
+	for i, f := range s.n.fields {
+		names[i] = f.name
+	}
+	return names
+}
+
 // Refine adds a rule about the object as a whole. T is the Go type that the
 // object is decoded into for fn. It runs unless a field is missing or has the
 // wrong type.

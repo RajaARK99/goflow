@@ -14,18 +14,25 @@ import (
 )
 
 // Validator checks data for one Go type. It is safe for concurrent use.
-type Validator[T any] struct{ root *compiled }
+type Validator[T any] struct {
+	root    *compiled
+	sources *sources
+}
 
 // Compile checks the definition of s and that its values fit T. It reports
 // all problems in one error. Do this once, at startup.
 //
 // Struct fields and schema fields must match by JSON name in both directions.
-func Compile[T any](s Schema) (*Validator[T], error) {
-	root, err := compileFor(s, reflect.TypeFor[T]())
+func Compile[T any](s Schema, opts ...CompileOption) (*Validator[T], error) {
+	var cfg compileConfig
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	root, err := compileFor(s, reflect.TypeFor[T](), cfg)
 	if err != nil {
 		return nil, err
 	}
-	return &Validator[T]{root}, nil
+	return &Validator[T]{root, cfg.sources}, nil
 }
 
 // ParseOption changes one call of [Validator.Parse] or [Validator.Validate].
@@ -42,8 +49,11 @@ var walkers = sync.Pool{New: func() any { return new(walker) }}
 
 const maxPooledBuffer = 64 << 10
 
-func newWalker(opts []ParseOption) *walker {
+func newWalker(s *sources, opts []ParseOption) *walker {
 	w := walkers.Get().(*walker)
+	if w.sources = s; s != nil {
+		w.in = s.dataIn
+	}
 	for _, opt := range opts {
 		opt(w)
 	}
@@ -61,6 +71,7 @@ func (w *walker) release() {
 	clear(w.path[:cap(w.path)])
 	w.out, w.path, w.name, w.seen = w.out[:0], w.path[:0], w.name[:0], w.seen[:0]
 	w.issues, w.aborted, w.output, w.root, w.rootRaw, w.messages = nil, 0, false, nil, nil, nil
+	w.sources, w.text, w.in = nil, nil, ""
 	walkers.Put(w)
 }
 
@@ -68,7 +79,7 @@ func (w *walker) release() {
 // does not satisfy the schema, and wraps [ErrInvalidJSON] if it is not JSON.
 // The result is the zero value unless the error is nil.
 func (v *Validator[T]) Parse(data []byte, opts ...ParseOption) (T, error) {
-	w := newWalker(opts)
+	w := newWalker(v.sources, opts)
 	out, err := parse[T](w, v.root, data)
 	w.release()
 	return out, err
@@ -133,13 +144,29 @@ func (w *walker) decodeFailed(n *compiled, err error) {
 // Validate checks a Go value in the form in which it is encoded as JSON.
 // Defaults are not applied, and the value is not changed.
 func (v *Validator[T]) Validate(value T, opts ...ParseOption) error {
-	data, err := json.Marshal(value, jsonx.Profile)
+	return v.Encode(new(bytes.Buffer), value, opts...)
+}
+
+// Encode checks a Go value like Validate and appends its JSON form to buf. If
+// it returns an error, buf is unchanged.
+func (v *Validator[T]) Encode(buf *bytes.Buffer, value T, opts ...ParseOption) error {
+	start := buf.Len()
+	err := json.MarshalWrite(buf, value, jsonx.Profile)
 	if err != nil {
-		return fmt.Errorf("z: encode value: %w", err)
+		err = fmt.Errorf("z: encode value: %w", err)
+	} else {
+		err = v.check(buf.Bytes()[start:], value, opts)
 	}
-	w := newWalker(opts)
+	if err != nil {
+		buf.Truncate(start)
+	}
+	return err
+}
+
+func (v *Validator[T]) check(data []byte, value T, opts []ParseOption) error {
+	w := newWalker(v.sources, opts)
 	w.output = true
-	err = w.run(v.root, data)
+	err := w.run(v.root, data)
 	if err == nil && w.rootRaw != nil {
 		w.refineDecoded(v.root, w.rootRaw, value)
 	}

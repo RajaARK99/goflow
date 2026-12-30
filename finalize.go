@@ -116,6 +116,12 @@ func (r *Router) compile() (*table, error) {
 			fail(err)
 			continue
 		}
+		if reg.proc != nil {
+			if reg.handler, err = reg.proc.handler(reg.method, p.Names); err != nil {
+				fail(err)
+				continue
+			}
+		}
 		if reg.handler == nil {
 			fail(errors.New("handler is nil"))
 			continue

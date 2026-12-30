@@ -16,8 +16,9 @@ import (
 
 // binder checks that values accepted by a schema can be decoded into a type.
 type binder struct {
-	c    *compiler
-	seen map[binding]bool
+	c      *compiler
+	seen   map[binding]bool
+	output bool
 }
 
 type binding struct {
@@ -220,6 +221,13 @@ func (b *binder) bindStruct(n *compiled, t reflect.Type, path string) {
 			continue
 		}
 		delete(fields, f.name)
+		if b.output && !f.node.isOptional() && f.node.fallback == nil {
+			for _, opt := range strings.Split(sf.Tag.Get("json"), ",")[1:] {
+				if opt == "omitempty" || opt == "omitzero" {
+					b.fail(join(path, f.name), "field %s of %v can be left out because of %s, but the schema requires it", sf.Name, t, opt)
+				}
+			}
+		}
 		b.bind(f.node, sf.Type, join(path, f.name))
 	}
 	for name, sf := range fields {

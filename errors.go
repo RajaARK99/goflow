@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+
+	"github.com/RajaARK99/goflow/z"
 )
 
 // Error is an error that is safe to show to clients. Everything except its
@@ -15,7 +17,8 @@ type Error struct {
 	Status  int    // 400 to 599
 	Code    string // stable and machine-readable
 	Message string
-	Details any // optional; encoded as JSON
+	Details any       // optional; encoded as JSON
+	Issues  []z.Issue // what is wrong with the input
 
 	cause error
 }
@@ -81,6 +84,8 @@ var (
 	errNotFound         = NewError(http.StatusNotFound, "not_found", "The requested resource does not exist.")
 	errMethodNotAllowed = NewError(http.StatusMethodNotAllowed, "method_not_allowed", "The resource does not support this method.")
 	errMalformedJSON    = NewError(http.StatusBadRequest, "malformed_json", "The request body is not valid JSON.")
+	errMalformedQuery   = NewError(http.StatusBadRequest, "malformed_query", "The query string is not valid.")
+	errMediaType        = NewError(http.StatusUnsupportedMediaType, "unsupported_media_type", "The request body must be application/json in UTF-8.")
 	errBodyRequired     = NewError(http.StatusBadRequest, "body_required", "A request body is required.")
 	errBodyRead         = NewError(http.StatusBadRequest, "body_read_failed", "The request body could not be read.")
 	errBodyTooLarge     = NewError(http.StatusRequestEntityTooLarge, "body_too_large", "The request body is too large.")
@@ -212,17 +217,18 @@ func (c *Context) guard(what string, f func()) {
 // problem is the RFC 9457 response body. The "type" member is left out, which
 // means "about:blank".
 type problem struct {
-	Title   string `json:"title"`
-	Status  int    `json:"status"`
-	Detail  string `json:"detail"`
-	Code    string `json:"code"`
-	Details any    `json:"details,omitempty"`
+	Title   string    `json:"title"`
+	Status  int       `json:"status"`
+	Detail  string    `json:"detail"`
+	Code    string    `json:"code"`
+	Details any       `json:"details,omitempty"`
+	Errors  []z.Issue `json:"errors,omitempty"`
 }
 
 func (c *Context) writeProblem(e *Error) {
 	buf := getBuffer()
 	defer putBuffer(buf)
-	if err := encodeJSON(buf, problem{http.StatusText(e.Status), e.Status, e.Message, e.Code, e.Details}); err != nil {
+	if err := encodeJSON(buf, problem{http.StatusText(e.Status), e.Status, e.Message, e.Code, e.Details, e.Issues}); err != nil {
 		c.router.cfg.logger.ErrorContext(c.Context(), "goflow: error details cannot be encoded", "code", e.Code, "error", err)
 		c.writeProblem(internalError)
 		return

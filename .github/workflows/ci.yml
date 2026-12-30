@@ -33,5 +33,6 @@ jobs:
           go test ./internal/route -run '^$' -fuzz FuzzNormalize -fuzztime 15s
           go test ./z -run '^$' -fuzz FuzzParse -fuzztime 15s
           go test ./z -run '^$' -fuzz FuzzEmail -fuzztime 15s
+          go test ./z -run '^$' -fuzz FuzzText -fuzztime 15s
       - name: Known vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1 ./...
