@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Project** | Goflow, Go package `goflow` |
-| **Status** | Specification, approved. Steps 0 to 6 of [Section 18.2](#182-order) (setup, router, middleware, errors, schema library, procedures) are implemented. OpenAPI and external schemas are not |
+| **Status** | Specification, approved. Steps 0 to 7 of [Section 18.2](#182-order) (setup, router, middleware, errors, schema library, procedures, OpenAPI) are implemented. External schemas and the benchmark suite are not |
 | **Research and access date** | 2026-12-30 |
 | **Verified against** | Go 1.27.5, OpenAPI 3.2.1, Fiber v3.8.0, bunrouter v1.0.23, zog v0.24.0, Zod v4.6.7, oRPC v1.17.4 / v2 beta |
 | **Module path** | `github.com/RajaARK99/goflow` |
@@ -436,7 +436,7 @@ func (k *Key[T]) Get(c *Context) (v T, ok bool)
 | Objects | `Strip`, `Loose`, `Strict`, `Extend`, `Pick`, `Omit`, `Partial` |
 | All schemas | `Optional`, `Nullable`, `Nullish`, `Error`, `Describe`, `Meta` |
 | Custom rules | `Refine`, and on objects and arrays `SuperRefine`; `Path` on objects |
-| Use | `Compile[T]`, then `Parse` and `Validate`; `WithMessages`; `Error.Pretty`, `Error.Flatten` |
+| Use | `Compile[T]`, then `Parse`, `Validate`, and `Encode`; `WithMessages`; `Error.Pretty`, `Error.Flatten`; `ToJSONSchema` |
 | Go types | `Opt[T]` distinguishes absent from null |
 
 Constructors and rules take an optional message:
@@ -547,7 +547,6 @@ type RouteInfo struct {
 type Diagnostic struct {
 	Code    string
 	Route   string
-	Pointer string
 	Message string
 }
 ```
@@ -1698,7 +1697,7 @@ The version is a constant in the generator. Moving to a later 3.x release is a m
 - Two structurally identical schemas may share a name. Two different ones are a finalisation error listing both routes.
 - `Extend`, `Pick`, `Omit`, and `Partial` clear the ID.
 - When a named input object also has path, query, or header fields, its body part gets the name plus `Body`.
-- `Problem` and `Issue` are reserved.
+- `Problem` and `Issue` are reserved for error responses.
 - Names must match `^[a-zA-Z0-9._-]+$`, as OpenAPI requires.
 
 ### 12.4 Optional, nullable, enum, and recursion
@@ -1714,7 +1713,7 @@ The version is a constant in the generator. Moving to a later 3.x release is a m
 - **Standard errors** are added only where they can happen: 400, 413, and 415 with a JSON body; 422 with an input schema; 400 for query input; 500 always, through `default`. All reference `Problem`.
 - **`.Errors(...)`** adds application errors, grouped by status, with their codes as an enum. A returned `*Error` that was not declared still works. In the MVP this is documentation, not a runtime check.
 - **Security** is documentation only and enforces nothing. `Security("a", "b")` means either scheme is enough. Without a `Security` call, the operation inherits the global default; `Security()` with no arguments marks the operation public. An undeclared scheme name is a finalisation error.
-- **Raw handlers** appear with their path parameters, a `default` response, and a `missing_metadata` diagnostic. `Hidden()` leaves a route out.
+- **Raw handlers** appear with their path parameters, a `default` response without a schema, and a `missing_metadata` diagnostic. `Hidden()` leaves a route out.
 
 ### 12.6 Constraints that cannot be represented
 
@@ -1752,8 +1751,8 @@ If generation fails, finalisation fails. A router never serves a broken document
         },
         "responses": {
           "201": {"description": "Created", "content": {"application/json": {}}},
-          "401": {"description": "Unauthorized", "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}},
-          "422": {"description": "Unprocessable Entity", "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}},
+          "401": {"description": "Authentication required", "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem", "properties": {"code": {"enum": ["unauthorized"]}}}}}},
+          "422": {"description": "Unprocessable Entity", "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem", "properties": {"code": {"enum": ["validation_failed"]}}}}}},
           "default": {"description": "Error", "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}}
         }
       }
@@ -2351,11 +2350,14 @@ The owner asked for a schema library "exactly like Zod v4", with custom error me
 
 **Notes from implementation**
 
-- `Hidden`, `DocumentOnly`, and the documentation methods of `ProcedureBuilder` (`Summary`, `Errors`, `Security`, and so on) are added with OpenAPI in step 7, because they would have no effect before.
+- `z.ToJSONSchema` converts one schema, like `z.toJSONSchema`. `z.JSONSchemas` converts several with shared definitions, and the OpenAPI generator is built on it.
+- Error responses reference `Problem` and list the possible `code` values beside the reference.
+- `Describe` or a different title on a schema with an ID appears beside the reference and does not count as a collision.
+- The conformance module found an endless loop for recursive schemas that are used twice; it is fixed and covered by a test in `z`.
 - Fields from outside the body reach `z` as text fields (`z.WithTextFields`), which knows nothing about HTTP. A form or a command line could use the same mechanism.
 - Undeclared query keys are reported after undeclared body keys, with `"in": "query"`.
 - Encoded dot segments are also rejected behind an encoded slash (`/files/..%2Fx`), so a decoded wildcard value never contains one.
-- `/files/:id` and `/files/*rest` may coexist in the router, but both become `/files/{…}` in OpenAPI, which forbids that. Step 7 must report it.
+- `/files/:id` and `/files/*rest` may coexist in the router, but both become `/files/{…}` in OpenAPI, which forbids that. `Finalize` reports it when OpenAPI is configured and neither route is hidden.
 
 ---
 
