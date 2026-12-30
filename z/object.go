@@ -123,6 +123,9 @@ func (s *ObjectSchema) Fields() []string {
 	return names
 }
 
+// ID returns the ID set with Meta, or "".
+func (s *ObjectSchema) ID() string { return s.n.meta.ID }
+
 // Refine adds a rule about the object as a whole. T is the Go type that the
 // object is decoded into for fn. It runs unless a field is missing or has the
 // wrong type.
