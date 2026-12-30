@@ -38,6 +38,9 @@ type walker struct {
 	root     *compiled
 	rootRaw  []byte
 	messages func(Issue) string
+	sources  *sources // nil without WithTextFields
+	text     TextSource
+	in       string // Issue.In at the current place
 	name     []byte
 	seen     []bool // stack of field flags, one segment per open object
 }
@@ -87,6 +90,7 @@ func (w *walker) add(n *compiled, msg message, iss Issue, abort bool) {
 	if len(w.issues) >= maxIssues {
 		return
 	}
+	w.locate(&iss)
 	iss.Path = w.boxPath(iss.Path...)
 	for _, get := range []func(Issue) string{msg.resolve, n.msg.resolve, w.messages} {
 		if iss.Message == "" && get != nil {
@@ -506,6 +510,13 @@ func (w *walker) array(n *compiled) error {
 	if _, err := w.dec.ReadToken(); err != nil {
 		return err
 	}
+	w.closeArray(n, count, start, aborted, issues)
+	return nil
+}
+
+// closeArray checks an array of count items after they were written. The
+// other arguments are the state before the array.
+func (w *walker) closeArray(n *compiled, count, start, aborted, issues int) {
 	w.out = append(w.out, ']')
 	if count > n.maxItems { // the size is all that is reported
 		w.issues, w.aborted = w.issues[:issues], aborted
@@ -521,7 +532,6 @@ func (w *walker) array(n *compiled) error {
 		}
 	}
 	w.refineRaw(n, start, aborted)
-	return nil
 }
 
 // readName reads an object key. The result is valid until the next call.
@@ -568,8 +578,9 @@ func (w *walker) object(n *compiled) error {
 			return err
 		}
 		i, ok := n.index[string(name)]
-		if !ok {
-			if n.extra == keepExtra {
+		text := ok && w.textIndex(n, i) >= 0
+		if !ok || text {
+			if n.extra == keepExtra && !text {
 				w.member(start, labelOf(string(name)))
 				raw, err := w.dec.ReadValue()
 				if err != nil {
@@ -609,6 +620,26 @@ func (w *walker) object(n *compiled) error {
 			continue
 		}
 		f := n.fields[i].node
+		at, in := step{n.fields[i].name, -1}, w.in
+		if k := w.textIndex(n, i); k >= 0 {
+			at.name, w.in = w.sources.fields[k].Key, w.sources.fields[k].In
+			if w.text != nil {
+				if values := w.text.Text(k); values != nil {
+					from := len(w.issues)
+					w.member(start, n.fields[i].label)
+					w.path = append(w.path, at)
+					if err := w.textValue(f, values); err != nil {
+						return err
+					}
+					w.pop()
+					if len(w.issues) > from {
+						spans = append(spans, span{i, from, len(w.issues)})
+					}
+					w.in = in
+					continue
+				}
+			}
+		}
 		switch {
 		case f.fallback != nil:
 			if !w.output {
@@ -618,13 +649,14 @@ func (w *walker) object(n *compiled) error {
 		case !f.isOptional():
 			from := len(w.issues)
 			w.member(start, n.fields[i].label)
-			w.path = append(w.path, step{n.fields[i].name, -1})
+			w.path = append(w.path, at)
 			w.mismatch(f.target(), "undefined", nil, true)
 			w.pop()
 			if len(w.issues) > from {
 				spans = append(spans, span{i, from, len(w.issues)})
 			}
 		}
+		w.in = in
 	}
 	w.seen = w.seen[:flags]
 	w.out = append(w.out, '}')
@@ -639,6 +671,14 @@ func (w *walker) object(n *compiled) error {
 	}
 	if len(unknown) > 0 {
 		w.add(n, message{}, Issue{Code: UnrecognizedKeys, Keys: unknown}, false)
+	}
+	if w.text != nil && n == w.root && len(w.path) == 0 && n.extra == rejectExtra {
+		in := w.in
+		var keys []string
+		if w.in, keys = w.text.ExtraKeys(); len(keys) > 0 {
+			w.add(n, message{}, Issue{Code: UnrecognizedKeys, Keys: keys[:min(len(keys), maxIssues)]}, false)
+		}
+		w.in = in
 	}
 	w.refineRaw(n, start, aborted)
 	return nil

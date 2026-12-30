@@ -193,7 +193,7 @@ func (c *compiler) defaults() {
 }
 
 // compileFor compiles s and checks it against t.
-func compileFor(s Schema, t reflect.Type) (*compiled, error) {
+func compileFor(s Schema, t reflect.Type, cfg compileConfig) (*compiled, error) {
 	c := compiler{memo: map[*node]*compiled{}}
 	root := c.compile(nodeOf(s), "", 0)
 	c.lazyCycles()
@@ -201,8 +201,9 @@ func compileFor(s Schema, t reflect.Type) (*compiled, error) {
 		c.fail("", errors.New("only object fields can be optional or have a default"))
 	}
 	if len(c.errs) == 0 {
+		c.sources(root, cfg.sources)
 		c.defaults()
-		b := binder{c: &c, seen: map[binding]bool{}}
+		b := binder{c: &c, seen: map[binding]bool{}, output: cfg.output}
 		b.bind(root, t, "")
 		b.refinements()
 	}

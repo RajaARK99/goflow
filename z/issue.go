@@ -30,6 +30,7 @@ type Issue struct {
 	Code    Code
 	Path    []any // field names (string) and array indexes (int)
 	Message string
+	In      string // where the value came from, if WithTextFields is used
 
 	Expected         string         // InvalidType
 	Origin           string         // TooSmall, TooBig: "string", "number", "int", or "array"
@@ -61,6 +62,7 @@ func (i Issue) MarshalJSON() ([]byte, error) {
 		Code      Code           `json:"code"`
 		Path      []any          `json:"path"`
 		Message   string         `json:"message"`
+		In        string         `json:"in,omitempty"`
 		Expected  string         `json:"expected,omitempty"`
 		Origin    string         `json:"origin,omitempty"`
 		Minimum   any            `json:"minimum,omitempty"`
@@ -78,7 +80,7 @@ func (i Issue) MarshalJSON() ([]byte, error) {
 		Issues    []Issue        `json:"issues,omitempty"`
 		Params    map[string]any `json:"params,omitempty"`
 	}{
-		i.Code, i.Path, i.Message, i.Expected, i.Origin, i.Minimum, i.Maximum, nil, i.Exact, i.Format,
+		i.Code, i.Path, i.Message, i.In, i.Expected, i.Origin, i.Minimum, i.Maximum, nil, i.Exact, i.Format,
 		i.Pattern, i.Prefix, i.Suffix, i.Includes, i.Divisor, i.Values, i.Keys, i.Issues, i.Params,
 	}
 	if out.Path == nil {
@@ -152,6 +154,7 @@ func defaultMessage(i *Issue) string {
 var formatNames = map[string]string{
 	"email": "email address", "uuid": "UUID", "url": "URL", "date": "ISO date", "time": "ISO time",
 	"datetime": "ISO datetime", "ipv4": "IPv4 address", "ipv6": "IPv6 address", "base64": "base64-encoded string",
+	"utf8": "UTF-8 text",
 }
 
 func display(v any) string {
