@@ -46,7 +46,7 @@ func (t *table) match(c *Context) HandlerFunc {
 		c.maxBody = m.maxBody
 		return m.handler
 	}
-	c.allow = t.allowed(path)
+	c.more().allow = t.allowed(path)
 	return t.unmatched
 }
 
@@ -82,10 +82,11 @@ func (t *table) allowed(path string) string {
 
 // serveUnmatched answers requests that no route handles.
 func serveUnmatched(c *Context) error {
-	if c.allow == "" {
+	allow := c.more().allow
+	if allow == "" {
 		return errNotFound
 	}
-	c.SetHeader("Allow", c.allow)
+	c.SetHeader("Allow", allow)
 	if c.req.Method == http.MethodOptions {
 		return c.NoContent()
 	}

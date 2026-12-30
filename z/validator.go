@@ -3,6 +3,7 @@ package z
 import (
 	"bytes"
 	stdjson "encoding/json"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -70,7 +71,7 @@ func (w *walker) release() {
 	w.dec.Reset(&w.src)
 	clear(w.path[:cap(w.path)])
 	w.out, w.path, w.name, w.seen = w.out[:0], w.path[:0], w.name[:0], w.seen[:0]
-	w.issues, w.aborted, w.output, w.root, w.rootRaw, w.messages = nil, 0, false, nil, nil, nil
+	w.issues, w.aborted, w.output, w.quiet, w.root, w.rootRaw, w.messages = nil, 0, false, false, nil, nil, nil
 	w.sources, w.text, w.in = nil, nil, ""
 	walkers.Put(w)
 }
@@ -110,8 +111,9 @@ func parse[T any](w *walker, root *compiled, data []byte) (T, error) {
 	return out, nil
 }
 
-// decodeOptions report the place of an error.
-var decodeOptions = json.JoinOptions(jsonx.Profile, stdjson.ReportErrorsWithLegacySemantics(false))
+// decodeOptions report the place of an error. The canonical form cannot have
+// duplicate names, because the walk refused them.
+var decodeOptions = json.JoinOptions(jsonx.Profile, stdjson.ReportErrorsWithLegacySemantics(false), jsontext.AllowDuplicateNames(true))
 
 // decodeFailed reports text that satisfies the schema but is refused by a Go
 // type with its own text form.
