@@ -3,16 +3,16 @@
 | | |
 |---|---|
 | **Project** | Goflow, Go package `goflow` |
-| **Status** | Specification, approved. **Nothing described here is implemented.** |
+| **Status** | Specification, approved. Steps 0 to 3 of [Section 18.2](#182-order) (setup, router, middleware, errors) are implemented. Schemas, procedures, and OpenAPI are not |
 | **Research and access date** | 2026-12-30 |
 | **Verified against** | Go 1.27.5, OpenAPI 3.2.1, Fiber v3.8.0, bunrouter v1.0.23, zog v0.24.0, Zod v4.6.7, oRPC v1.17.4 / v2 beta |
 | **Module path** | `github.com/RajaARK99/goflow` |
-| **Owner approvals** | Q1–Q7 approved on 2026-12-31 ([Section 20.3](#203-owner-approvals)) |
+| **Owner approvals** | Q1–Q7 approved on 2026-12-31 ([Section 20.3](#203-owner-approvals)); Zod alignment and delivery in [Section 20.4](#204-zod-alignment-and-delivery) |
 
 **How to read this document**
 
 - **Verified** marks behaviour observed in a listed source or in a local probe. Everything else about Goflow is a **proposal**.
-- All Goflow APIs are **illustrative, not implemented**. The Go declarations and examples were type-checked against stub declarations with Go 1.27.5; that proves they are consistent and compile, not that they work.
+- APIs outside the implemented steps are **illustrative**. The Go declarations and examples were type-checked against stub declarations with Go 1.27.5; that proves they are consistent and compile, not that they work.
 - "Must" is a requirement on the implementation. Requirement IDs (`RT-3`) are stable and are referenced by the test plan.
 - *Finalise* means the one-time compile step that freezes the route table (`Router.Finalize`).
 
@@ -2369,7 +2369,36 @@ The owner approved every recommendation below on 2026-12-31. They now have the s
 | Q6 | Is validating the **encoded buffer before anything is sent** an acceptable reading of "validate before serialising the response"? | **Yes.** The client never sees invalid output, and there is one validator | A second, reflection-based validator for Go values, which would miss custom marshalers |
 | Q7 | Should strictness extend to **undeclared query parameters**? | **Yes**, for consistency with the confirmed rule | Ignore them by default. Consider this if clients or proxies append tracking parameters |
 
-**No questions remain open.** Implementation can start at step 0 of [Section 18.2](#182-order).
+### 20.4 Zod alignment and delivery
+
+The owner asked for a schema library "exactly like Zod v4", with custom error messages, and approved the following on 2026-12-31. **These decisions override the schema API in Sections 5.6, 7, and 11.3 wherever they differ.** Those sections will be rewritten before step 4, once the remaining Zod questions are answered.
+
+| Area | Decision |
+|---|---|
+| Meaning of "exactly" | Method names, rules, error codes, and message behaviour follow Zod v4 wherever Go allows it. Every difference is listed here. The Go struct is still written by hand |
+| Unknown fields | A plain object rejects them, like `z.strictObject`. Separate options drop or allow them |
+| Custom messages | Text goes directly into each rule: `z.String("Name must be text").Min(2, "Name is too short")`. `.Error(fn)` takes a function that receives the issue |
+| Message precedence | Rule, then schema, then the application-wide setting, then the default text |
+| Package | `github.com/RajaARK99/goflow/z`, usable without the framework |
+| Object syntax | An ordered list: `z.Object(z.Field("name", z.String()))` |
+| Audience | A public library under MIT, starting at `v0.x`. The repository stays private until the first usable release |
+| Build order | Setup and router first, then the schema library |
+| Delivery | One branch and pull request per stage. CI runs on Linux only at first |
+
+**Known differences from Zod**
+
+| Zod v4 | Goflow | Reason |
+|---|---|---|
+| `z.infer` | None | Go cannot derive a type from a value |
+| `error` accepts text or a function in one parameter | Text parameter and `.Error(fn)` | Go has no type-checked equivalent |
+| `z.object` drops unknown keys | Rejects them | Confirmed decision |
+| Object shape is a map | Ordered fields | Go maps have no order |
+
+**Notes from implementing steps 0 to 3**
+
+- `Error.Issues`, `WithCodec`, `Hidden`, and the `*Endpoint` route target are added together with the steps that need them.
+- Encoded dot segments are also rejected behind an encoded slash (`/files/..%2Fx`), so a decoded wildcard value never contains one.
+- `/files/:id` and `/files/*rest` may coexist in the router, but both become `/files/{…}` in OpenAPI, which forbids that. Step 7 must report it.
 
 ---
 
