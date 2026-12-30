@@ -1,0 +1,2447 @@
+{
+ "string": [
+  {
+   "input": "\"x\"",
+   "value": "x"
+  },
+  {
+   "input": "1",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected string, received number"
+    }
+   ]
+  },
+  {
+   "input": "null",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected string, received null"
+    }
+   ]
+  },
+  {
+   "input": "true",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected string, received boolean"
+    }
+   ]
+  },
+  {
+   "input": "{}",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected string, received object"
+    }
+   ]
+  },
+  {
+   "input": "[]",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected string, received array"
+    }
+   ]
+  },
+  {
+   "input": "\"\"",
+   "value": ""
+  },
+  {
+   "input": "\"a\\n\\u00e9\\\"\\\\\"",
+   "value": "a\né\"\\"
+  }
+ ],
+ "stringMsg": [
+  {
+   "input": "1",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Not text"
+    }
+   ]
+  }
+ ],
+ "min": [
+  {
+   "input": "\"a\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "path": [],
+     "message": "Too small: expected string to have >=2 characters"
+    }
+   ]
+  },
+  {
+   "input": "\"ab\"",
+   "value": "ab"
+  },
+  {
+   "input": "\"😀\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "path": [],
+     "message": "Too small: expected string to have >=2 characters"
+    }
+   ]
+  },
+  {
+   "input": "\"é😀\"",
+   "value": "é😀"
+  }
+ ],
+ "max": [
+  {
+   "input": "\"ab\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 1,
+     "inclusive": true,
+     "path": [],
+     "message": "Too big: expected string to have <=1 characters"
+    }
+   ]
+  },
+  {
+   "input": "\"😀\"",
+   "value": "😀"
+  },
+  {
+   "input": "\"é\"",
+   "value": "é"
+  }
+ ],
+ "length": [
+  {
+   "input": "\"a\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "exact": true,
+     "path": [],
+     "message": "Too small: expected string to have exactly 2 characters"
+    }
+   ]
+  },
+  {
+   "input": "\"ab\"",
+   "value": "ab"
+  },
+  {
+   "input": "\"abc\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 2,
+     "inclusive": true,
+     "exact": true,
+     "path": [],
+     "message": "Too big: expected string to have exactly 2 characters"
+    }
+   ]
+  }
+ ],
+ "manyChecks": [
+  {
+   "input": "\"abc\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 5,
+     "inclusive": true,
+     "path": [],
+     "message": "S"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "regex",
+     "pattern": "/^z/",
+     "path": [],
+     "message": "M"
+    },
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "ends_with",
+     "suffix": "q",
+     "path": [],
+     "message": "S"
+    }
+   ]
+  },
+  {
+   "input": "1",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [],
+     "message": "S"
+    }
+   ]
+  }
+ ],
+ "regex": [
+  {
+   "input": "\"b\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "regex",
+     "pattern": "/^a+$/",
+     "path": [],
+     "message": "Invalid string: must match pattern /^a+$/"
+    }
+   ]
+  },
+  {
+   "input": "\"aa\"",
+   "value": "aa"
+  }
+ ],
+ "starts": [
+  {
+   "input": "\"b\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "starts_with",
+     "prefix": "ab",
+     "path": [],
+     "message": "Invalid string: must start with \"ab\""
+    }
+   ]
+  },
+  {
+   "input": "\"abc\"",
+   "value": "abc"
+  }
+ ],
+ "ends": [
+  {
+   "input": "\"b\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "ends_with",
+     "suffix": "ab",
+     "path": [],
+     "message": "Invalid string: must end with \"ab\""
+    }
+   ]
+  },
+  {
+   "input": "\"cab\"",
+   "value": "cab"
+  }
+ ],
+ "includes": [
+  {
+   "input": "\"b\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "includes",
+     "includes": "ab",
+     "path": [],
+     "message": "Invalid string: must include \"ab\""
+    }
+   ]
+  },
+  {
+   "input": "\"cabc\"",
+   "value": "cabc"
+  }
+ ],
+ "trim": [
+  {
+   "input": "\"  \"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [],
+     "message": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  },
+  {
+   "input": "\" a \"",
+   "value": "a"
+  },
+  {
+   "input": "\"\\u00a0a\"",
+   "value": "a"
+  }
+ ],
+ "lower": [
+  {
+   "input": "\"ABé\"",
+   "value": "abé"
+  },
+  {
+   "input": "\"ÀÉ\"",
+   "value": "àé"
+  }
+ ],
+ "upper": [
+  {
+   "input": "\"ab\"",
+   "value": "AB"
+  },
+  {
+   "input": "\"abc\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_big",
+     "maximum": 2,
+     "inclusive": true,
+     "path": [],
+     "message": "Too big: expected string to have <=2 characters"
+    }
+   ]
+  }
+ ],
+ "email": [
+  {
+   "input": "\"a@b.co\"",
+   "value": "a@b.co"
+  },
+  {
+   "input": "\"a.b+c@x-y.example.com\"",
+   "value": "a.b+c@x-y.example.com"
+  },
+  {
+   "input": "\"a@b\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "email",
+     "pattern": "/^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$/",
+     "path": [],
+     "message": "Invalid email address"
+    }
+   ]
+  },
+  {
+   "input": "\"a..b@c.de\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "email",
+     "pattern": "/^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$/",
+     "path": [],
+     "message": "Invalid email address"
+    }
+   ]
+  },
+  {
+   "input": "\".a@b.co\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "email",
+     "pattern": "/^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$/",
+     "path": [],
+     "message": "Invalid email address"
+    }
+   ]
+  },
+  {
+   "input": "\"a.@b.co\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "email",
+     "pattern": "/^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$/",
+     "path": [],
+     "message": "Invalid email address"
+    }
+   ]
+  },
+  {
+   "input": "\"A <a@b.co>\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "email",
+     "pattern": "/^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$/",
+     "path": [],
+     "message": "Invalid email address"
+    }
+   ]
+  },
+  {
+   "input": "\"a@b.co\\n\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "email",
+     "pattern": "/^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$/",
+     "path": [],
+     "message": "Invalid email address"
+    }
+   ]
+  },
+  {
+   "input": "\"\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "email",
+     "pattern": "/^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$/",
+     "path": [],
+     "message": "Invalid email address"
+    }
+   ]
+  }
+ ],
+ "uuid": [
+  {
+   "input": "\"123e4567-e89b-12d3-a456-426614174000\"",
+   "value": "123e4567-e89b-12d3-a456-426614174000"
+  },
+  {
+   "input": "\"00000000-0000-0000-0000-000000000000\"",
+   "value": "00000000-0000-0000-0000-000000000000"
+  },
+  {
+   "input": "\"123e4567-e89b-02d3-a456-426614174000\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "uuid",
+     "pattern": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/",
+     "path": [],
+     "message": "Invalid UUID"
+    }
+   ]
+  },
+  {
+   "input": "\"123E4567-E89B-12D3-A456-426614174000\"",
+   "value": "123E4567-E89B-12D3-A456-426614174000"
+  },
+  {
+   "input": "\"x\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "uuid",
+     "pattern": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/",
+     "path": [],
+     "message": "Invalid UUID"
+    }
+   ]
+  }
+ ],
+ "url": [
+  {
+   "input": "\"https://a.b/c?d=e#f\"",
+   "value": "https://a.b/c?d=e#f"
+  },
+  {
+   "input": "\"mailto:a@b.co\"",
+   "value": "mailto:a@b.co"
+  },
+  {
+   "input": "\"/a\"",
+   "issues": [
+    {
+     "code": "invalid_format",
+     "format": "url",
+     "path": [],
+     "message": "Invalid URL"
+    }
+   ]
+  },
+  {
+   "input": "\"a.b\"",
+   "issues": [
+    {
+     "code": "invalid_format",
+     "format": "url",
+     "path": [],
+     "message": "Invalid URL"
+    }
+   ]
+  },
+  {
+   "input": "\"http://\"",
+   "issues": [
+    {
+     "code": "invalid_format",
+     "format": "url",
+     "path": [],
+     "message": "Invalid URL"
+    }
+   ]
+  },
+  {
+   "input": "\" http://a \"",
+   "value": "http://a"
+  },
+  {
+   "input": "\"https://x y\"",
+   "issues": [
+    {
+     "code": "invalid_format",
+     "format": "url",
+     "path": [],
+     "message": "Invalid URL"
+    }
+   ]
+  }
+ ],
+ "date": [
+  {
+   "input": "\"2024-02-29\"",
+   "value": "2024-02-29"
+  },
+  {
+   "input": "\"2023-02-29\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "date",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$/",
+     "path": [],
+     "message": "Invalid ISO date"
+    }
+   ]
+  },
+  {
+   "input": "\"2000-02-29\"",
+   "value": "2000-02-29"
+  },
+  {
+   "input": "\"1900-02-29\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "date",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$/",
+     "path": [],
+     "message": "Invalid ISO date"
+    }
+   ]
+  },
+  {
+   "input": "\"2024-13-01\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "date",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$/",
+     "path": [],
+     "message": "Invalid ISO date"
+    }
+   ]
+  },
+  {
+   "input": "\"2024-1-1\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "date",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$/",
+     "path": [],
+     "message": "Invalid ISO date"
+    }
+   ]
+  }
+ ],
+ "time": [
+  {
+   "input": "\"10:20\"",
+   "value": "10:20"
+  },
+  {
+   "input": "\"10:20:30\"",
+   "value": "10:20:30"
+  },
+  {
+   "input": "\"10:20:30.123\"",
+   "value": "10:20:30.123"
+  },
+  {
+   "input": "\"24:00\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "time",
+     "pattern": "/^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$/",
+     "path": [],
+     "message": "Invalid ISO time"
+    }
+   ]
+  },
+  {
+   "input": "\"10:20Z\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "time",
+     "pattern": "/^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$/",
+     "path": [],
+     "message": "Invalid ISO time"
+    }
+   ]
+  }
+ ],
+ "datetime": [
+  {
+   "input": "\"2024-01-02T03:04:05Z\"",
+   "value": "2024-01-02T03:04:05Z"
+  },
+  {
+   "input": "\"2024-01-02T03:04:05.678Z\"",
+   "value": "2024-01-02T03:04:05.678Z"
+  },
+  {
+   "input": "\"2024-01-02T03:04Z\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  },
+  {
+   "input": "\"2024-01-02T03:04:05+01:00\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  },
+  {
+   "input": "\"2024-02-30T03:04:05Z\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  },
+  {
+   "input": "\"2024-01-02 03:04:05Z\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+     "path": [],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ ],
+ "datetimeOffset": [
+  {
+   "input": "\"2024-01-02T03:04:05+01:00\"",
+   "value": "2024-01-02T03:04:05+01:00"
+  },
+  {
+   "input": "\"2024-01-02T03:04:05Z\"",
+   "value": "2024-01-02T03:04:05Z"
+  },
+  {
+   "input": "\"2024-01-02T03:04:05+0100\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  },
+  {
+   "input": "\"2024-01-02T03:04:05+25:00\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "datetime",
+     "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+     "path": [],
+     "message": "Invalid ISO datetime"
+    }
+   ]
+  }
+ ],
+ "ipv4": [
+  {
+   "input": "\"1.2.3.4\"",
+   "value": "1.2.3.4"
+  },
+  {
+   "input": "\"256.1.1.1\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "ipv4",
+     "pattern": "/^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/",
+     "path": [],
+     "message": "Invalid IPv4 address"
+    }
+   ]
+  },
+  {
+   "input": "\"01.2.3.4\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "ipv4",
+     "pattern": "/^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/",
+     "path": [],
+     "message": "Invalid IPv4 address"
+    }
+   ]
+  },
+  {
+   "input": "\"1.2.3\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "invalid_format",
+     "format": "ipv4",
+     "pattern": "/^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/",
+     "path": [],
+     "message": "Invalid IPv4 address"
+    }
+   ]
+  }
+ ],
+ "ipv6": [
+  {
+   "input": "\"::1\"",
+   "value": "::1"
+  },
+  {
+   "input": "\"2001:db8::ff\"",
+   "value": "2001:db8::ff"
+  },
+  {
+   "input": "\"1.2.3.4\"",
+   "issues": [
+    {
+     "code": "invalid_format",
+     "format": "ipv6",
+     "path": [],
+     "message": "Invalid IPv6 address"
+    }
+   ]
+  },
+  {
+   "input": "\"::ffff:1.2.3.4\"",
+   "value": "::ffff:1.2.3.4"
+  },
+  {
+   "input": "\"fe80::1%eth0\"",
+   "issues": [
+    {
+     "code": "invalid_format",
+     "format": "ipv6",
+     "path": [],
+     "message": "Invalid IPv6 address"
+    }
+   ]
+  },
+  {
+   "input": "\"12345::\"",
+   "issues": [
+    {
+     "code": "invalid_format",
+     "format": "ipv6",
+     "path": [],
+     "message": "Invalid IPv6 address"
+    }
+   ]
+  }
+ ],
+ "base64": [
+  {
+   "input": "\"aGk=\"",
+   "value": "aGk="
+  },
+  {
+   "input": "\"\"",
+   "value": ""
+  },
+  {
+   "input": "\"aGk\"",
+   "issues": [
+    {
+     "code": "invalid_format",
+     "format": "base64",
+     "path": [],
+     "message": "Invalid base64-encoded string"
+    }
+   ]
+  },
+  {
+   "input": "\"a-_=\"",
+   "issues": [
+    {
+     "code": "invalid_format",
+     "format": "base64",
+     "path": [],
+     "message": "Invalid base64-encoded string"
+    }
+   ]
+  },
+  {
+   "input": "\"a===\"",
+   "issues": [
+    {
+     "code": "invalid_format",
+     "format": "base64",
+     "path": [],
+     "message": "Invalid base64-encoded string"
+    }
+   ]
+  }
+ ],
+ "number": [
+  {
+   "input": "1",
+   "value": 1
+  },
+  {
+   "input": "-1.5",
+   "value": -1.5
+  },
+  {
+   "input": "1e3",
+   "value": 1000
+  },
+  {
+   "input": "1e400",
+   "issues": [
+    {
+     "expected": "number",
+     "code": "invalid_type",
+     "received": "Infinity",
+     "path": [],
+     "message": "Invalid input: expected number, received Infinity"
+    }
+   ]
+  },
+  {
+   "input": "\"1\"",
+   "issues": [
+    {
+     "expected": "number",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected number, received string"
+    }
+   ]
+  },
+  {
+   "input": "null",
+   "issues": [
+    {
+     "expected": "number",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected number, received null"
+    }
+   ]
+  }
+ ],
+ "numberRange": [
+  {
+   "input": "1",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 1.5,
+     "inclusive": true,
+     "path": [],
+     "message": "Too small: expected number to be >=1.5"
+    }
+   ]
+  },
+  {
+   "input": "1.5",
+   "value": 1.5
+  },
+  {
+   "input": "10",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 10,
+     "inclusive": false,
+     "path": [],
+     "message": "Too big: expected number to be <10"
+    }
+   ]
+  },
+  {
+   "input": "9.99",
+   "value": 9.99
+  },
+  {
+   "input": "-3",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 1.5,
+     "inclusive": true,
+     "path": [],
+     "message": "Too small: expected number to be >=1.5"
+    }
+   ]
+  }
+ ],
+ "numberGtMax": [
+  {
+   "input": "0",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": false,
+     "path": [],
+     "message": "Too small: expected number to be >0"
+    }
+   ]
+  },
+  {
+   "input": "5",
+   "value": 5
+  },
+  {
+   "input": "5.5",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 5,
+     "inclusive": true,
+     "path": [],
+     "message": "Too big: expected number to be <=5"
+    }
+   ]
+  },
+  {
+   "input": "0.0001",
+   "value": 0.0001
+  }
+ ],
+ "signs": [
+  {
+   "input": "0",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": false,
+     "path": [],
+     "message": "Too small: expected number to be >0"
+    }
+   ]
+  },
+  {
+   "input": "1",
+   "value": 1
+  },
+  {
+   "input": "-1",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": false,
+     "path": [],
+     "message": "Too small: expected number to be >0"
+    }
+   ]
+  }
+ ],
+ "negative": [
+  {
+   "input": "0",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 0,
+     "inclusive": false,
+     "path": [],
+     "message": "Too big: expected number to be <0"
+    }
+   ]
+  },
+  {
+   "input": "-1",
+   "value": -1
+  }
+ ],
+ "nonnegative": [
+  {
+   "input": "0",
+   "value": 0
+  },
+  {
+   "input": "-1",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 0,
+     "inclusive": true,
+     "path": [],
+     "message": "Too small: expected number to be >=0"
+    }
+   ]
+  }
+ ],
+ "nonpositive": [
+  {
+   "input": "0",
+   "value": 0
+  },
+  {
+   "input": "1",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 0,
+     "inclusive": true,
+     "path": [],
+     "message": "Too big: expected number to be <=0"
+    }
+   ]
+  }
+ ],
+ "multipleOf": [
+  {
+   "input": "0.3",
+   "value": 0.3
+  },
+  {
+   "input": "0.35",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "not_multiple_of",
+     "divisor": 0.1,
+     "path": [],
+     "message": "Invalid number: must be a multiple of 0.1"
+    }
+   ]
+  },
+  {
+   "input": "1",
+   "value": 1
+  },
+  {
+   "input": "0",
+   "value": 0
+  },
+  {
+   "input": "-0.7",
+   "value": -0.7
+  }
+ ],
+ "int": [
+  {
+   "input": "1",
+   "value": 1
+  },
+  {
+   "input": "1.0",
+   "value": 1
+  },
+  {
+   "input": "1e3",
+   "value": 1000
+  },
+  {
+   "input": "1.5",
+   "issues": [
+    {
+     "expected": "int",
+     "format": "safeint",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected int, received number"
+    }
+   ]
+  },
+  {
+   "input": "-0",
+   "value": 0
+  },
+  {
+   "input": "9007199254740991",
+   "value": 9007199254740991
+  },
+  {
+   "input": "9007199254740992",
+   "issues": [
+    {
+     "code": "too_big",
+     "maximum": 9007199254740991,
+     "note": "Integers must be within the safe integer range.",
+     "origin": "int",
+     "inclusive": true,
+     "path": [],
+     "message": "Too big: expected int to be <=9007199254740991"
+    }
+   ]
+  },
+  {
+   "input": "-9007199254740992",
+   "issues": [
+    {
+     "code": "too_small",
+     "minimum": -9007199254740991,
+     "note": "Integers must be within the safe integer range.",
+     "origin": "int",
+     "inclusive": true,
+     "path": [],
+     "message": "Too small: expected int to be >=-9007199254740991"
+    }
+   ]
+  },
+  {
+   "input": "1e300",
+   "issues": [
+    {
+     "code": "too_big",
+     "maximum": 9007199254740991,
+     "note": "Integers must be within the safe integer range.",
+     "origin": "int",
+     "inclusive": true,
+     "path": [],
+     "message": "Too big: expected int to be <=9007199254740991"
+    }
+   ]
+  },
+  {
+   "input": "\"1\"",
+   "issues": [
+    {
+     "expected": "number",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected number, received string"
+    }
+   ]
+  },
+  {
+   "input": "null",
+   "issues": [
+    {
+     "expected": "number",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected number, received null"
+    }
+   ]
+  }
+ ],
+ "intRange": [
+  {
+   "input": "2",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 3,
+     "inclusive": true,
+     "path": [],
+     "message": "Low"
+    }
+   ]
+  },
+  {
+   "input": "3",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "not_multiple_of",
+     "divisor": 2,
+     "path": [],
+     "message": "Invalid number: must be a multiple of 2"
+    }
+   ]
+  },
+  {
+   "input": "4",
+   "value": 4
+  },
+  {
+   "input": "7",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 5,
+     "inclusive": true,
+     "path": [],
+     "message": "Too big: expected number to be <=5"
+    },
+    {
+     "origin": "number",
+     "code": "not_multiple_of",
+     "divisor": 2,
+     "path": [],
+     "message": "Invalid number: must be a multiple of 2"
+    }
+   ]
+  }
+ ],
+ "int32": [
+  {
+   "input": "2147483647",
+   "value": 2147483647
+  },
+  {
+   "input": "2147483648",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_big",
+     "maximum": 2147483647,
+     "inclusive": true,
+     "path": [],
+     "message": "Too big: expected number to be <=2147483647"
+    }
+   ]
+  },
+  {
+   "input": "-2147483649",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": -2147483648,
+     "inclusive": true,
+     "path": [],
+     "message": "Too small: expected number to be >=-2147483648"
+    }
+   ]
+  },
+  {
+   "input": "0.5",
+   "issues": [
+    {
+     "expected": "int",
+     "format": "int32",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected int, received number"
+    }
+   ]
+  }
+ ],
+ "bool": [
+  {
+   "input": "true",
+   "value": true
+  },
+  {
+   "input": "false",
+   "value": false
+  },
+  {
+   "input": "0",
+   "issues": [
+    {
+     "expected": "boolean",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected boolean, received number"
+    }
+   ]
+  },
+  {
+   "input": "\"true\"",
+   "issues": [
+    {
+     "expected": "boolean",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected boolean, received string"
+    }
+   ]
+  },
+  {
+   "input": "null",
+   "issues": [
+    {
+     "expected": "boolean",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected boolean, received null"
+    }
+   ]
+  }
+ ],
+ "enum": [
+  {
+   "input": "\"a\"",
+   "value": "a"
+  },
+  {
+   "input": "\"c\"",
+   "issues": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "a",
+      "b"
+     ],
+     "path": [],
+     "message": "Invalid option: expected one of \"a\"|\"b\""
+    }
+   ]
+  },
+  {
+   "input": "1",
+   "issues": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "a",
+      "b"
+     ],
+     "path": [],
+     "message": "Invalid option: expected one of \"a\"|\"b\""
+    }
+   ]
+  },
+  {
+   "input": "null",
+   "issues": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "a",
+      "b"
+     ],
+     "path": [],
+     "message": "Invalid option: expected one of \"a\"|\"b\""
+    }
+   ]
+  }
+ ],
+ "enumMsg": [
+  {
+   "input": "\"c\"",
+   "issues": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "a",
+      "b"
+     ],
+     "path": [],
+     "message": "Pick one"
+    }
+   ]
+  }
+ ],
+ "literal": [
+  {
+   "input": "\"a\"",
+   "value": "a"
+  },
+  {
+   "input": "\"b\"",
+   "issues": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "a"
+     ],
+     "path": [],
+     "message": "Invalid input: expected \"a\""
+    }
+   ]
+  },
+  {
+   "input": "1",
+   "issues": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "a"
+     ],
+     "path": [],
+     "message": "Invalid input: expected \"a\""
+    }
+   ]
+  }
+ ],
+ "literalInt": [
+  {
+   "input": "5",
+   "value": 5
+  },
+  {
+   "input": "5.0",
+   "value": 5
+  },
+  {
+   "input": "6",
+   "issues": [
+    {
+     "code": "invalid_value",
+     "values": [
+      5
+     ],
+     "path": [],
+     "message": "Invalid input: expected 5"
+    }
+   ]
+  },
+  {
+   "input": "\"5\"",
+   "issues": [
+    {
+     "code": "invalid_value",
+     "values": [
+      5
+     ],
+     "path": [],
+     "message": "Invalid input: expected 5"
+    }
+   ]
+  }
+ ],
+ "literalBool": [
+  {
+   "input": "true",
+   "value": true
+  },
+  {
+   "input": "false",
+   "issues": [
+    {
+     "code": "invalid_value",
+     "values": [
+      true
+     ],
+     "path": [],
+     "message": "Invalid input: expected true"
+    }
+   ]
+  }
+ ],
+ "nullable": [
+  {
+   "input": "null",
+   "value": null
+  },
+  {
+   "input": "\"a\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "path": [],
+     "message": "Too small: expected string to have >=2 characters"
+    }
+   ]
+  },
+  {
+   "input": "\"ab\"",
+   "value": "ab"
+  }
+ ],
+ "array": [
+  {
+   "input": "[]",
+   "value": []
+  },
+  {
+   "input": "[\"a\",\"b\"]",
+   "value": [
+    "a",
+    "b"
+   ]
+  },
+  {
+   "input": "[\"a\",1,null]",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      1
+     ],
+     "message": "Invalid input: expected string, received number"
+    },
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      2
+     ],
+     "message": "Invalid input: expected string, received null"
+    }
+   ]
+  },
+  {
+   "input": "{}",
+   "issues": [
+    {
+     "expected": "array",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected array, received object"
+    }
+   ]
+  },
+  {
+   "input": "null",
+   "issues": [
+    {
+     "expected": "array",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected array, received null"
+    }
+   ]
+  }
+ ],
+ "arraySize": [
+  {
+   "input": "[]",
+   "issues": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [],
+     "message": "Too small: expected array to have >=1 items"
+    }
+   ]
+  },
+  {
+   "input": "[1]",
+   "value": [
+    1
+   ]
+  },
+  {
+   "input": "[1,2,3]",
+   "issues": [
+    {
+     "origin": "array",
+     "code": "too_big",
+     "maximum": 2,
+     "inclusive": true,
+     "path": [],
+     "message": "Too many"
+    }
+   ]
+  },
+  {
+   "input": "[\"x\",1,2]",
+   "issues": [
+    {
+     "origin": "array",
+     "code": "too_big",
+     "maximum": 2,
+     "inclusive": true,
+     "path": [],
+     "message": "Too many"
+    }
+   ]
+  }
+ ],
+ "arrayLength": [
+  {
+   "input": "[1]",
+   "issues": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "exact": true,
+     "path": [],
+     "message": "Too small: expected array to have exactly 2 items"
+    }
+   ]
+  },
+  {
+   "input": "[1,2]",
+   "value": [
+    1,
+    2
+   ]
+  },
+  {
+   "input": "[1,2,3]",
+   "issues": [
+    {
+     "origin": "array",
+     "code": "too_big",
+     "maximum": 2,
+     "inclusive": true,
+     "exact": true,
+     "path": [],
+     "message": "Too big: expected array to have exactly 2 items"
+    }
+   ]
+  }
+ ],
+ "nonempty": [
+  {
+   "input": "[]",
+   "issues": [
+    {
+     "origin": "array",
+     "code": "too_small",
+     "minimum": 1,
+     "inclusive": true,
+     "path": [],
+     "message": "Need one"
+    }
+   ]
+  },
+  {
+   "input": "[1]",
+   "value": [
+    1
+   ]
+  }
+ ],
+ "object": [
+  {
+   "input": "{\"name\":\"Al\",\"email\":\"a@b.co\",\"note\":null}",
+   "value": {
+    "name": "Al",
+    "email": "a@b.co",
+    "role": "member",
+    "note": null
+   }
+  },
+  {
+   "input": "{\"name\":\"Al\",\"email\":\"a@b.co\",\"note\":\"x\",\"age\":18,\"role\":\"admin\"}",
+   "value": {
+    "name": "Al",
+    "email": "a@b.co",
+    "age": 18,
+    "role": "admin",
+    "note": "x"
+   }
+  },
+  {
+   "input": "{}",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "name"
+     ],
+     "message": "Name must be text"
+    },
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "email"
+     ],
+     "message": "Invalid input: expected string, received undefined"
+    },
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "note"
+     ],
+     "message": "Invalid input: expected string, received undefined"
+    }
+   ]
+  },
+  {
+   "input": "[]",
+   "issues": [
+    {
+     "expected": "object",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected object, received array"
+    }
+   ]
+  },
+  {
+   "input": "null",
+   "issues": [
+    {
+     "expected": "object",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected object, received null"
+    }
+   ]
+  },
+  {
+   "input": "\"x\"",
+   "issues": [
+    {
+     "expected": "object",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected object, received string"
+    }
+   ]
+  },
+  {
+   "input": "{\"note\":1,\"age\":null,\"email\":1,\"name\":1}",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "name"
+     ],
+     "message": "Name must be text"
+    },
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "email"
+     ],
+     "message": "Invalid input: expected string, received number"
+    },
+    {
+     "expected": "number",
+     "code": "invalid_type",
+     "path": [
+      "age"
+     ],
+     "message": "Invalid input: expected number, received null"
+    },
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "note"
+     ],
+     "message": "Invalid input: expected string, received number"
+    }
+   ]
+  },
+  {
+   "input": "{\"zz\":1,\"name\":\"A\",\"yy\":{\"deep\":[1]},\"email\":\"a@b.co\",\"note\":null}",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "path": [
+      "name"
+     ],
+     "message": "Name is too short"
+    },
+    {
+     "code": "unrecognized_keys",
+     "keys": [
+      "zz",
+      "yy"
+     ],
+     "path": [],
+     "message": "Unrecognized keys: \"zz\", \"yy\""
+    }
+   ]
+  },
+  {
+   "input": "{\"NAME\":\"Al\",\"name\":\"Al\",\"email\":\"a@b.co\",\"note\":null}",
+   "issues": [
+    {
+     "code": "unrecognized_keys",
+     "keys": [
+      "NAME"
+     ],
+     "path": [],
+     "message": "Unrecognized key: \"NAME\""
+    }
+   ]
+  },
+  {
+   "input": "{\"name\":\"Al\",\"email\":\"a@b.co\",\"note\":null,\"role\":null}",
+   "issues": [
+    {
+     "code": "invalid_value",
+     "values": [
+      "admin",
+      "member"
+     ],
+     "path": [
+      "role"
+     ],
+     "message": "Invalid option: expected one of \"admin\"|\"member\""
+    }
+   ]
+  },
+  {
+   "input": "{\"name\":\"Al\",\"email\":\"a@b.co\",\"note\":null,\"age\":17.5}",
+   "issues": [
+    {
+     "expected": "int",
+     "format": "safeint",
+     "code": "invalid_type",
+     "path": [
+      "age"
+     ],
+     "message": "Invalid input: expected int, received number"
+    }
+   ]
+  },
+  {
+   "input": "{\"name\":\"Al\",\"email\":\"a@b.co\",\"note\":null,\"age\":17}",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 18,
+     "inclusive": true,
+     "path": [
+      "age"
+     ],
+     "message": "Too small: expected number to be >=18"
+    }
+   ]
+  }
+ ],
+ "objectMsg": [
+  {
+   "input": "1",
+   "issues": [
+    {
+     "expected": "object",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Bad object"
+    }
+   ]
+  },
+  {
+   "input": "{\"a\":\"x\",\"b\":1}",
+   "issues": [
+    {
+     "code": "unrecognized_keys",
+     "keys": [
+      "b"
+     ],
+     "path": [],
+     "message": "Bad object"
+    }
+   ]
+  },
+  {
+   "input": "{\"a\":1}",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "a"
+     ],
+     "message": "Invalid input: expected string, received number"
+    }
+   ]
+  }
+ ],
+ "strip": [
+  {
+   "input": "{\"b\":[1,{\"c\":2}],\"a\":\"x\"}",
+   "value": {
+    "a": "x"
+   }
+  }
+ ],
+ "loose": [
+  {
+   "input": "{\"b\":[1,{\"c\":2}],\"a\":\"x\"}",
+   "value": {
+    "a": "x",
+    "b": [
+     1,
+     {
+      "c": 2
+     }
+    ]
+   }
+  },
+  {
+   "input": "{\"b\":1}",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "a"
+     ],
+     "message": "Invalid input: expected string, received undefined"
+    }
+   ]
+  }
+ ],
+ "partial": [
+  {
+   "input": "{}",
+   "value": {
+    "role": "member"
+   }
+  },
+  {
+   "input": "{\"name\":\"A\"}",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "path": [
+      "name"
+     ],
+     "message": "Name is too short"
+    }
+   ]
+  }
+ ],
+ "pickOmitExtend": [
+  {
+   "input": "{\"name\":\"Al\",\"id\":1}",
+   "value": {
+    "name": "Al",
+    "id": 1
+   }
+  },
+  {
+   "input": "{\"name\":\"Al\",\"id\":\"x\",\"email\":\"a@b.co\"}",
+   "issues": [
+    {
+     "expected": "number",
+     "code": "invalid_type",
+     "path": [
+      "id"
+     ],
+     "message": "Invalid input: expected number, received string"
+    },
+    {
+     "code": "unrecognized_keys",
+     "keys": [
+      "email"
+     ],
+     "path": [],
+     "message": "Unrecognized key: \"email\""
+    }
+   ]
+  }
+ ],
+ "nested": [
+  {
+   "input": "{\"users\":[{\"a/b\":\"x\"},{\"a/b\":1,\"q\":2}]}",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "users",
+      1,
+      "a/b"
+     ],
+     "message": "Invalid input: expected string, received number"
+    },
+    {
+     "code": "unrecognized_keys",
+     "keys": [
+      "q"
+     ],
+     "path": [
+      "users",
+      1
+     ],
+     "message": "Unrecognized key: \"q\""
+    }
+   ]
+  }
+ ],
+ "record": [
+  {
+   "input": "{}",
+   "value": {}
+  },
+  {
+   "input": "{\"aa\":1}",
+   "value": {
+    "aa": 1
+   }
+  },
+  {
+   "input": "{\"a\":1,\"bb\":\"x\"}",
+   "issues": [
+    {
+     "code": "invalid_key",
+     "origin": "record",
+     "issues": [
+      {
+       "origin": "string",
+       "code": "too_small",
+       "minimum": 2,
+       "inclusive": true,
+       "path": [],
+       "message": "Too small: expected string to have >=2 characters"
+      }
+     ],
+     "path": [
+      "a"
+     ],
+     "message": "Invalid key in record"
+    },
+    {
+     "expected": "number",
+     "code": "invalid_type",
+     "path": [
+      "bb"
+     ],
+     "message": "Invalid input: expected number, received string"
+    }
+   ]
+  },
+  {
+   "input": "[]",
+   "issues": [
+    {
+     "expected": "record",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected record, received array"
+    }
+   ]
+  }
+ ],
+ "recordEnum": [
+  {
+   "input": "{\"a\":1,\"b\":2}",
+   "value": {
+    "a": 1,
+    "b": 2
+   }
+  },
+  {
+   "input": "{\"a\":1,\"c\":2}",
+   "issues": [
+    {
+     "expected": "number",
+     "code": "invalid_type",
+     "path": [
+      "b"
+     ],
+     "message": "Invalid input: expected number, received undefined"
+    },
+    {
+     "code": "unrecognized_keys",
+     "keys": [
+      "c"
+     ],
+     "path": [],
+     "message": "Unrecognized key: \"c\""
+    }
+   ]
+  }
+ ],
+ "recursive": [
+  {
+   "input": "{\"name\":\"r\",\"children\":[{\"name\":\"c\",\"children\":[]}]}",
+   "value": {
+    "name": "r",
+    "children": [
+     {
+      "name": "c",
+      "children": []
+     }
+    ]
+   }
+  },
+  {
+   "input": "{\"name\":\"r\",\"children\":[{\"name\":1,\"children\":[{}]}]}",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "children",
+      0,
+      "name"
+     ],
+     "message": "Invalid input: expected string, received number"
+    },
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "children",
+      0,
+      "children",
+      0,
+      "name"
+     ],
+     "message": "Invalid input: expected string, received undefined"
+    },
+    {
+     "expected": "array",
+     "code": "invalid_type",
+     "path": [
+      "children",
+      0,
+      "children",
+      0,
+      "children"
+     ],
+     "message": "Invalid input: expected array, received undefined"
+    }
+   ]
+  }
+ ],
+ "any": [
+  {
+   "input": "{\"a\":[1,{\"b\":null}]}",
+   "value": {
+    "a": [
+     1,
+     {
+      "b": null
+     }
+    ]
+   }
+  },
+  {
+   "input": "{\"a\":null}",
+   "value": {
+    "a": null
+   }
+  },
+  {
+   "input": "{}",
+   "issues": [
+    {
+     "code": "invalid_type",
+     "expected": "nonoptional",
+     "path": [
+      "a"
+     ],
+     "message": "Invalid input: expected nonoptional, received undefined"
+    }
+   ]
+  }
+ ],
+ "refine": [
+  {
+   "input": "\"no\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 5,
+     "inclusive": true,
+     "path": [],
+     "message": "Too small: expected string to have >=5 characters"
+    },
+    {
+     "code": "custom",
+     "path": [],
+     "message": "Not allowed"
+    }
+   ]
+  },
+  {
+   "input": "\"hello\"",
+   "value": "hello"
+  },
+  {
+   "input": "1",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected string, received number"
+    }
+   ]
+  }
+ ],
+ "refineDefaultMessage": [
+  {
+   "input": "2",
+   "issues": [
+    {
+     "code": "custom",
+     "path": [],
+     "message": "Invalid input"
+    }
+   ]
+  },
+  {
+   "input": "3",
+   "value": 3
+  }
+ ],
+ "refineObject": [
+  {
+   "input": "{\"a\":\"xx\",\"b\":\"xx\"}",
+   "value": {
+    "a": "xx",
+    "b": "xx"
+   }
+  },
+  {
+   "input": "{\"a\":\"xx\",\"b\":\"y\"}",
+   "issues": [
+    {
+     "code": "custom",
+     "path": [
+      "b"
+     ],
+     "message": "Must match"
+    }
+   ]
+  },
+  {
+   "input": "{\"a\":\"x\",\"b\":\"y\"}",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "path": [
+      "a"
+     ],
+     "message": "Too small: expected string to have >=2 characters"
+    },
+    {
+     "code": "custom",
+     "path": [
+      "b"
+     ],
+     "message": "Must match"
+    }
+   ]
+  },
+  {
+   "input": "{\"a\":1,\"b\":\"y\"}",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "a"
+     ],
+     "message": "Invalid input: expected string, received number"
+    }
+   ]
+  },
+  {
+   "input": "{\"a\":\"xx\",\"b\":\"y\",\"c\":1}",
+   "issues": [
+    {
+     "code": "unrecognized_keys",
+     "keys": [
+      "c"
+     ],
+     "path": [],
+     "message": "Unrecognized key: \"c\""
+    },
+    {
+     "code": "custom",
+     "path": [
+      "b"
+     ],
+     "message": "Must match"
+    }
+   ]
+  }
+ ],
+ "refineArray": [
+  {
+   "input": "[1,2,3]",
+   "issues": [
+    {
+     "origin": "array",
+     "code": "too_big",
+     "maximum": 2,
+     "inclusive": true,
+     "path": [],
+     "message": "Too big: expected array to have <=2 items"
+    }
+   ]
+  },
+  {
+   "input": "[1]",
+   "value": [
+    1
+   ]
+  },
+  {
+   "input": "[\"x\",1,2]",
+   "issues": [
+    {
+     "origin": "array",
+     "code": "too_big",
+     "maximum": 2,
+     "inclusive": true,
+     "path": [],
+     "message": "Too big: expected array to have <=2 items"
+    }
+   ]
+  }
+ ],
+ "errorFunc": [
+  {
+   "input": "\"abc\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 5,
+     "inclusive": true,
+     "path": [],
+     "message": "Need 5, got 3"
+    }
+   ]
+  }
+ ],
+ "errorFuncFallback": [
+  {
+   "input": "1",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected string, received number"
+    }
+   ]
+  }
+ ],
+ "errorRequired": [
+  {
+   "input": "{}",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "a"
+     ],
+     "message": "Required"
+    }
+   ]
+  },
+  {
+   "input": "{\"a\":1}",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      "a"
+     ],
+     "message": "Invalid input: expected string, received number"
+    }
+   ]
+  }
+ ]
+}
