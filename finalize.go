@@ -30,6 +30,7 @@ type table struct {
 	info      []RouteInfo
 	unmatched HandlerFunc // chain for 404, 405, and automatic OPTIONS
 	broken    bool
+	document  *apiDocument // nil without WithOpenAPI
 }
 
 type methodTree struct {
@@ -96,7 +97,17 @@ func (r *Router) compile() (*table, error) {
 	shapes := make(map[string]*shapeOwner)
 	names := make(map[string]string) // shape up to a parameter => its name
 
-	for _, reg := range r.routes {
+	var ops []*operation
+	doc := new(apiDocument)
+	routes := r.routes
+	if cfg := r.cfg.openAPI; cfg != nil && cfg.Path != "" {
+		routes = append(slices.Clip(routes), &registration{
+			group: &r.RouteGroup, method: http.MethodGet, path: cfg.Path, handler: doc.serve,
+			cfg: routeConfig{hidden: true}, at: "WithOpenAPI",
+		})
+	}
+
+	for _, reg := range routes {
 		full, err := reg.fullPath()
 		label := fmt.Sprintf("%s %s (%s)", reg.method, full, reg.at)
 		fail := func(err error) { errs = append(errs, fmt.Errorf("%s: %w", label, err)) }
@@ -153,11 +164,30 @@ func (r *Router) compile() (*table, error) {
 			continue
 		}
 		t.info = append(t.info, RouteInfo{Method: reg.method, Pattern: full})
+		if !reg.cfg.hidden {
+			ops = append(ops, &operation{reg: reg, pattern: full, params: p.Names, wildcard: strings.Contains(p.Shape(), "*"), label: label})
+		}
 	}
 
 	var err error
 	if t.unmatched, err = compose(r.mw, serveUnmatched); err != nil {
 		errs = append(errs, fmt.Errorf("router middleware: %w", err))
+	}
+	if r.cfg.openAPI != nil {
+		made, diagnostics, err := generate(r.cfg.openAPI, ops)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			*doc = *made
+			t.document = doc
+			r.diagnostics = append(r.diagnostics, diagnostics...)
+			if r.cfg.handleError != nil {
+				r.diagnostics = append(r.diagnostics, Diagnostic{
+					Code: "custom_error_handler", Route: "all",
+					Message: "the documented error responses may not match those of the custom error handler",
+				})
+			}
+		}
 	}
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)

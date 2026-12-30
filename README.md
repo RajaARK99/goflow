@@ -2,7 +2,7 @@
 
 A schema-driven HTTP API framework for Go, built on `net/http` with no third-party dependencies.
 
-> **Early development.** Routing, middleware, error handling, schemas, and typed procedures work. OpenAPI generation is specified but not built yet. See the [specification](docs/goflow-specification.md).
+> **Early development.** Routing, middleware, error handling, schemas, typed procedures, and OpenAPI generation work. The API may still change before the first release. See the [specification](docs/goflow-specification.md).
 
 Requires Go 1.27 or later.
 
@@ -87,11 +87,39 @@ user, err := users.Parse(body)
 
 Unknown keys are rejected, unlike `z.object`; `Strip` and `Loose` change that. The package documentation lists all differences from Zod.
 
+## OpenAPI
+
+An OpenAPI 3.2.1 document is generated from the same routes and schemas that serve requests:
+
+```go
+api := goflow.New(goflow.WithOpenAPI(goflow.OpenAPIConfig{
+	Path:    "/openapi.json",
+	Title:   "Users API",
+	Version: "1.0.0",
+	SecuritySchemes: map[string]goflow.SecurityScheme{
+		"bearerAuth": {Type: "http", Scheme: "bearer"},
+	},
+}))
+
+createUser := goflow.Procedure().
+	Summary("Create a user").
+	Tags("users").
+	Security("bearerAuth").
+	Errors(ErrEmailTaken).
+	Input(CreateUserSchema.Meta(z.Meta{ID: "CreateUser"})). // an ID makes it a shared component
+	Handler(...)
+```
+
+- Anything the document cannot express, such as a custom rule, is listed by `api.Diagnostics()`. `Strict: true` makes it an error.
+- `goflow.Hidden()` leaves a route out.
+- To show the document in Scalar or Swagger UI, add one of the pages in [section 13 of the specification](docs/goflow-specification.md#13-scalar-and-swagger-integration) to your application.
+
 ## Development
 
 ```sh
 go vet ./...
 go test ./...          # add -race where a C compiler is available
+cd conformance && go test ./...   # compares with independent validators
 ```
 
 [MIT](LICENSE)

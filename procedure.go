@@ -15,8 +15,10 @@ type None struct{}
 
 // Endpoint is a finished procedure. It can be registered on several routes.
 type Endpoint struct {
-	mw    []Middleware
-	build func(method string, params []string) (HandlerFunc, error)
+	def      ProcedureBuilder
+	noInput  bool // the input type is None
+	noOutput bool
+	build    func(method string, params []string) (HandlerFunc, error)
 }
 
 // handler prepares the procedure for one route.
@@ -28,7 +30,7 @@ func (e *Endpoint) handler(method string, params []string) (HandlerFunc, error) 
 	if err != nil {
 		return nil, err
 	}
-	return compose(e.mw, h)
+	return compose(e.def.mw, h)
 }
 
 // ProcedureBuilder defines a procedure step by step. It is an immutable
@@ -40,6 +42,15 @@ type ProcedureBuilder struct {
 	sources  []fieldSource
 	status   int
 	problems []error
+
+	documentOnly bool
+
+	// For the OpenAPI document.
+	summary, description, operationID string
+	tags                              []string
+	deprecated                        bool
+	security                          []string // nil if not declared
+	errs                              []*Error
 }
 
 // Procedure starts the definition of a procedure:
@@ -88,7 +99,7 @@ func (b ProcedureBuilder) Input(s z.Schema, opts ...InputOption) ProcedureBuilde
 // Output declares the schema of the result. The result is checked before
 // anything is sent; if it does not satisfy the schema, the client gets a
 // generic 500 and the details are logged. Without a schema there is no check.
-func (b ProcedureBuilder) Output(s z.Schema) ProcedureBuilder {
+func (b ProcedureBuilder) Output(s z.Schema, opts ...OutputOption) ProcedureBuilder {
 	if b.output != nil {
 		return b.problem("Output is called twice")
 	}
@@ -96,6 +107,71 @@ func (b ProcedureBuilder) Output(s z.Schema) ProcedureBuilder {
 		return b.problem("the output schema is nil")
 	}
 	b.output = s
+	for _, opt := range opts {
+		opt(&b)
+	}
+	return b
+}
+
+// OutputOption changes how an output schema is used.
+type OutputOption func(*ProcedureBuilder)
+
+// DocumentOnly publishes the output schema without checking results against
+// it. Use it where the measured cost of the check is too high.
+func DocumentOnly() OutputOption { return func(b *ProcedureBuilder) { b.documentOnly = true } }
+
+// Summary sets the short description in the OpenAPI document.
+func (b ProcedureBuilder) Summary(s string) ProcedureBuilder {
+	b.summary = s
+	return b
+}
+
+// Description sets the long description, which may use CommonMark.
+func (b ProcedureBuilder) Description(s string) ProcedureBuilder {
+	b.description = s
+	return b
+}
+
+// OperationID sets the unique name of the operation. The default is derived
+// from the method and path and changes with them, so set one if clients are
+// generated from the document.
+func (b ProcedureBuilder) OperationID(id string) ProcedureBuilder {
+	b.operationID = id
+	return b
+}
+
+// Tags adds tags, which group operations in documentation.
+func (b ProcedureBuilder) Tags(tags ...string) ProcedureBuilder {
+	b.tags = append(slices.Clip(b.tags), tags...)
+	return b
+}
+
+// Deprecated marks the operation as deprecated.
+func (b ProcedureBuilder) Deprecated() ProcedureBuilder {
+	b.deprecated = true
+	return b
+}
+
+// Security names the security schemes of the operation, of which any one is
+// enough, in place of those of [OpenAPIConfig]. Without arguments the
+// operation is public. This is documentation: enforce it with middleware.
+func (b ProcedureBuilder) Security(schemes ...string) ProcedureBuilder {
+	b.security = append([]string{}, schemes...)
+	return b
+}
+
+// Errors documents errors that the procedure returns. Other errors can still
+// be returned.
+func (b ProcedureBuilder) Errors(errs ...*Error) ProcedureBuilder {
+	for _, e := range errs {
+		if e == nil {
+			return b.problem("a documented error is nil")
+		}
+		if e.Status < 400 || e.Status > 599 || e.Code == "" {
+			return b.problem("the documented error %q needs a code and a status from 400 to 599, not %d", e.Code, e.Status)
+		}
+	}
+	b.errs = append(slices.Clip(b.errs), errs...)
 	return b
 }
 
@@ -119,7 +195,7 @@ func (b ProcedureBuilder) Handler[I, O any](fn func(ctx *Context, in I) (O, erro
 		b = b.problem("the handler is nil")
 	}
 	return &Endpoint{
-		mw: b.mw,
+		def: b, noInput: isNone[I](), noOutput: isNone[O](),
 		build: func(method string, params []string) (HandlerFunc, error) {
 			read, inErr := inputReader[I](b, method, params)
 			write, outErr := outputWriter[O](b)
@@ -172,6 +248,9 @@ func outputWriter[O any](b ProcedureBuilder) (func(*Context, O) error, error) {
 	v, err := z.Compile[O](b.output, z.ForOutput())
 	if err != nil {
 		return nil, fmt.Errorf("output: %w", err)
+	}
+	if b.documentOnly {
+		return func(c *Context, out O) error { return c.JSON(status, out) }, nil
 	}
 	return func(c *Context, out O) error {
 		if err := c.canRespond(status); err != nil {

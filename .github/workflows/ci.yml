@@ -27,6 +27,9 @@ jobs:
         run: test "$(go list -m all | wc -l)" -eq 1
       - run: go vet ./...
       - run: go test -race ./...
+      - name: Conformance
+        working-directory: conformance
+        run: go vet ./... && go test ./...
       - name: Fuzz briefly
         run: |
           go test ./internal/route -run '^$' -fuzz FuzzTreeAgainstReference -fuzztime 15s

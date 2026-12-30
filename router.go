@@ -52,6 +52,7 @@ type registration struct {
 type routeConfig struct {
 	mw      []Middleware
 	maxBody int64
+	hidden  bool
 	errs    []error
 }
 
