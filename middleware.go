@@ -3,8 +3,6 @@ package goflow
 import (
 	"context"
 	"net/http"
-
-	"github.com/RajaARK99/goflow/internal/route"
 )
 
 // HandlerFunc handles a request. A returned error goes to the error pipeline.
@@ -23,10 +21,10 @@ func FromHTTP(h http.Handler) HandlerFunc {
 	}
 	return func(c *Context) error {
 		r := c.req
-		if len(c.params) > 0 {
+		if c.route != nil && len(c.route.names) > 0 {
 			r = r.WithContext(r.Context()) // the caller's request must not change
 			for i, name := range c.route.names {
-				r.SetPathValue(name, route.Unescape(c.params[i]))
+				r.SetPathValue(name, c.param(i))
 			}
 		}
 		h.ServeHTTP(c.res, r)

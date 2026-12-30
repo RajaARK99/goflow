@@ -5,44 +5,31 @@ import (
 	"strings"
 )
 
-// Normalize returns the path to match for u. Every segment is decoded, except
-// that "%" and "/" inside a segment stay encoded as "%25" and "%2F", so an
-// encoded slash never separates segments. Unescape decodes the values found.
+// Normalize returns the path to match for u. Usually that is u.Path, and
+// escaped is false.
 //
-// ok is false for paths that no route may match: paths that do not start with
-// a slash, and paths with empty or dot segments, encoded or not.
-func Normalize(u *url.URL) (path string, ok bool) {
-	path = u.Path
-	if path == "" || path[0] != '/' {
-		return "", false
+// If the client used an unusual spelling, every segment is decoded, except
+// that "%" and "/" inside a segment stay encoded as "%25" and "%2F", so that an
+// encoded slash never separates segments. Then escaped is true, and the values
+// found in the path must be decoded with Unescape.
+//
+// ok is false for paths that no route may match.
+func Normalize(u *url.URL) (path string, escaped, ok bool) {
+	if u.RawPath == "" {
+		// Path is what the client sent, or its decoded form without any
+		// encoded slash. The tree refuses empty and dot segments.
+		return u.Path, false, u.Path != "" && u.Path[0] == '/'
 	}
-	plain := u.RawPath == ""
-	for i := range len(path) {
-		switch path[i] {
-		case '%':
-			plain = false
-		case '/':
-			if i+1 == len(path) {
-				break
-			}
-			if path[i+1] == '/' && u.RawPath == "" || path[i+1] == '.' && isDotSegment(path[i+1:]) {
-				return "", false
-			}
-		}
+	if u.Path == "" || u.Path[0] != '/' || hasDotSegment(u.Path) {
+		return "", false, false
 	}
-	if plain {
-		return path, true
-	}
-	escaped := u.EscapedPath()
-	if strings.Contains(escaped, "//") {
-		return "", false
-	}
+	spelled := u.EscapedPath()
 	var b strings.Builder
-	b.Grow(len(escaped))
-	for seg := range strings.SplitSeq(escaped[1:], "/") {
+	b.Grow(len(spelled))
+	for seg := range strings.SplitSeq(spelled[1:], "/") {
 		s, err := url.PathUnescape(seg)
 		if err != nil {
-			return "", false
+			return "", false, false
 		}
 		b.WriteByte('/')
 		for i := range len(s) {
@@ -56,16 +43,18 @@ func Normalize(u *url.URL) (path string, ok bool) {
 			}
 		}
 	}
-	return b.String(), true
+	return b.String(), true, true
 }
 
-// isDotSegment reports whether s starts with the segment "." or "..". It is
-// applied to the decoded path, so it also finds dot segments that are only
-// visible after decoding a slash, as in "..%2Fetc".
-func isDotSegment(s string) bool {
-	s = strings.TrimPrefix(s, ".")
-	s = strings.TrimPrefix(s, ".")
-	return s == "" || s[0] == '/'
+// hasDotSegment looks at the decoded path, so it also finds dot segments that
+// are only visible after decoding a slash, as in "..%2Fetc".
+func hasDotSegment(path string) bool {
+	for s := range strings.SplitSeq(path, "/") {
+		if isDots(s) {
+			return true
+		}
+	}
+	return false
 }
 
 // Unescape decodes a value matched in a normalized path.

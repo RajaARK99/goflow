@@ -5,7 +5,6 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"slices"
 	"strconv"
@@ -28,8 +27,7 @@ const (
 // instead of the original means that a value which was not checked cannot
 // reach the result.
 type walker struct {
-	dec      jsontext.Decoder
-	src      bytes.Buffer
+	src      scanner
 	out      []byte
 	path     []step
 	issues   []Issue
@@ -53,27 +51,22 @@ type step struct {
 }
 
 func (w *walker) run(root *compiled, data []byte) error {
-	w.src = *bytes.NewBuffer(data) // read in place, without a copy
+	w.src = scanner{data: data, trusted: w.output}
 	if w.output {
-		// The encoder refused duplicate names, so there is no need to look for
-		// them again.
-		w.dec.Reset(&w.src, jsontext.AllowDuplicateNames(true))
 		w.quiet = !root.readsRaw
 	} else {
-		w.dec.Reset(&w.src)
 		w.out = slices.Grow(w.out, len(data))
 	}
 	w.root = root
 	err := w.value(root)
 	if err == nil {
-		if _, err = w.dec.ReadToken(); err == io.EOF {
-			return nil
-		} else if err == nil {
-			err = errors.New("unexpected data after the value")
-		}
+		err = w.src.end()
 	}
-	if errors.Is(err, io.EOF) {
-		err = io.ErrUnexpectedEOF
+	switch err {
+	case nil:
+		return nil
+	case errSyntax:
+		err = syntaxError(data)
 	}
 	return fmt.Errorf("%w: %w", ErrInvalidJSON, err)
 }
@@ -158,20 +151,19 @@ func (w *walker) mismatch(n *compiled, received string, input any, missing bool)
 
 func (w *walker) value(n *compiled) error {
 	for n.kind == kindLazy {
-		if n.nullable && w.dec.PeekKind() == jsontext.KindNull {
+		if n.nullable && w.src.kind() == 'n' {
 			break
 		}
 		n = n.item
 	}
-	k := w.dec.PeekKind()
+	k := w.src.kind()
 	switch {
-	case k == jsontext.KindInvalid:
-		_, err := w.dec.ReadToken()
-		return err
+	case k == 0:
+		return errSyntax
 	case n.kind == kindAny:
 		return w.any(n)
-	case k == jsontext.KindNull:
-		if _, err := w.dec.ReadToken(); err != nil {
+	case k == 'n':
+		if _, err := w.src.scalar(k); err != nil {
 			return err
 		}
 		if n.nullable {
@@ -180,7 +172,7 @@ func (w *walker) value(n *compiled) error {
 			w.mismatch(n, "null", nil, false)
 		}
 		return nil
-	case k == jsontext.KindBeginObject:
+	case k == '{':
 		switch n.kind {
 		case kindObject:
 			return w.object(n)
@@ -188,21 +180,23 @@ func (w *walker) value(n *compiled) error {
 			return w.record(n)
 		}
 		w.mismatch(n, "object", nil, false)
-		return w.dec.SkipValue()
-	case k == jsontext.KindBeginArray:
+		_, err := w.src.skip()
+		return err
+	case k == '[':
 		if n.kind == kindArray {
 			return w.array(n)
 		}
 		w.mismatch(n, "array", nil, false)
-		return w.dec.SkipValue()
+		_, err := w.src.skip()
+		return err
 	}
 
-	raw, err := w.dec.ReadValue()
+	raw, err := w.src.scalar(k)
 	if err != nil {
 		return err
 	}
 	switch k {
-	case jsontext.KindString:
+	case '"':
 		if n.kind == kindString && len(n.checks) == 0 || n.kind == kindEnum && n.listsRaw(raw) {
 			w.write(raw)
 			return nil
@@ -223,10 +217,10 @@ func (w *walker) value(n *compiled) error {
 		default:
 			w.mismatch(n, "string", s, false)
 		}
-	case jsontext.KindNumber:
+	case '0':
 		w.number(n, raw)
 	default: // true or false
-		b := k == jsontext.KindTrue
+		b := k == 't'
 		switch n.kind {
 		case kindBool:
 			w.write(raw)
@@ -283,7 +277,7 @@ func unquote(raw []byte) (string, error) {
 }
 
 func (w *walker) any(n *compiled) error {
-	raw, err := w.dec.ReadValue()
+	raw, err := w.src.skip()
 	if err != nil {
 		return err
 	}
@@ -519,15 +513,18 @@ func (w *walker) push(s step) error {
 func (w *walker) pop() { w.path = w.path[:len(w.path)-1] }
 
 func (w *walker) array(n *compiled) error {
-	if _, err := w.dec.ReadToken(); err != nil {
-		return err
-	}
+	w.src.open()
 	start, aborted, issues := len(w.out), w.aborted, len(w.issues)
 	w.writeByte('[')
 	count := 0
-	for ; w.dec.PeekKind() != jsontext.KindEndArray; count++ {
+	for ; ; count++ {
+		if more, err := w.src.more(']', count == 0); err != nil {
+			return err
+		} else if !more {
+			break
+		}
 		if count >= n.maxItems {
-			if err := w.dec.SkipValue(); err != nil {
+			if _, err := w.src.skip(); err != nil {
 				return err
 			}
 			continue
@@ -542,9 +539,6 @@ func (w *walker) array(n *compiled) error {
 			return err
 		}
 		w.pop()
-	}
-	if _, err := w.dec.ReadToken(); err != nil {
-		return err
 	}
 	w.closeArray(n, count, start, aborted, issues)
 	return nil
@@ -570,22 +564,12 @@ func (w *walker) closeArray(n *compiled, count, start, aborted, issues int) {
 	w.refineRaw(n, start, aborted)
 }
 
-// readName reads an object key. The result is valid until the next call.
-func (w *walker) readName() ([]byte, error) {
-	raw, err := w.dec.ReadValue()
-	if err != nil {
-		return nil, err
-	}
-	return w.unquoteName(raw)
-}
-
+// unquoteName returns a key without quotes and escapes. The result is valid
+// until the next call.
 func (w *walker) unquoteName(raw []byte) (name []byte, err error) {
 	w.name, err = jsontext.AppendUnquote(w.name[:0], raw)
 	return w.name, err
 }
-
-// quoted returns the name as it is usually written in JSON.
-func (f *compiledField) quoted() []byte { return f.label[:len(f.label)-1] }
 
 // member starts a member of the object that begins at start. label is the
 // quoted name with a colon.
@@ -605,9 +589,7 @@ func labelOf(name string) []byte {
 type span struct{ field, from, to int }
 
 func (w *walker) object(n *compiled) error {
-	if _, err := w.dec.ReadToken(); err != nil {
-		return err
-	}
+	w.src.open()
 	start, aborted, issues := len(w.out), w.aborted, len(w.issues)
 	w.writeByte('{')
 	flags := len(w.seen)
@@ -615,15 +597,23 @@ func (w *walker) object(n *compiled) error {
 	var spans []span // issues per field, to report them in field order
 	var unknown []string
 
-	next := 0 // most data has the fields in the order of the schema
-	for w.dec.PeekKind() != jsontext.KindEndObject {
-		raw, err := w.dec.ReadValue()
-		if err != nil {
+	var others nameSet // names that are not in w.seen
+	next := 0          // most data has the fields in the order of the schema
+	for first := true; ; first = false {
+		if more, err := w.src.more('}', first); err != nil {
 			return err
+		} else if !more {
+			break
 		}
-		i, ok := next, next < len(n.fields) && bytes.Equal(raw, n.fields[next].quoted())
-		name := raw
-		if !ok {
+		i, ok := next, next < len(n.fields) && w.src.take(n.fields[next].label)
+		var name []byte
+		if ok {
+			name = n.fields[next].label[1 : len(n.fields[next].label)-2]
+		} else {
+			raw, err := w.src.name()
+			if err != nil {
+				return err
+			}
 			if name, err = w.unquoteName(raw); err != nil {
 				return err
 			}
@@ -634,9 +624,16 @@ func (w *walker) object(n *compiled) error {
 		}
 		text := ok && w.textIndex(n, i) >= 0
 		if !ok || text {
+			name := string(name)
+			if text {
+				name = n.fields[i].name // label may have escapes
+			}
+			if !w.src.trusted && !others.add(name) {
+				return errSyntax
+			}
 			if n.extra == keepExtra && !text {
-				w.member(start, labelOf(string(name)))
-				raw, err := w.dec.ReadValue()
+				w.member(start, labelOf(name))
+				raw, err := w.src.skip()
 				if err != nil {
 					return err
 				}
@@ -644,12 +641,15 @@ func (w *walker) object(n *compiled) error {
 				continue
 			}
 			if n.extra == rejectExtra && len(unknown) < maxIssues {
-				unknown = append(unknown, string(name))
+				unknown = append(unknown, name)
 			}
-			if err := w.dec.SkipValue(); err != nil {
+			if _, err := w.src.skip(); err != nil {
 				return err
 			}
 			continue
+		}
+		if w.seen[flags+i] {
+			return errSyntax // a duplicate
 		}
 		w.seen[flags+i] = true
 		w.member(start, n.fields[i].label)
@@ -664,9 +664,6 @@ func (w *walker) object(n *compiled) error {
 		if len(w.issues) > from {
 			spans = append(spans, span{i, from, len(w.issues)})
 		}
-	}
-	if _, err := w.dec.ReadToken(); err != nil {
-		return err
 	}
 
 	for i := range n.fields {
@@ -739,26 +736,37 @@ func (w *walker) object(n *compiled) error {
 }
 
 func (w *walker) record(n *compiled) error {
-	if _, err := w.dec.ReadToken(); err != nil {
-		return err
-	}
+	w.src.open()
 	start, aborted := len(w.out), w.aborted
 	w.writeByte('{')
 	seen := make([]bool, len(n.key.values))
 	var unknown []string
-	for w.dec.PeekKind() != jsontext.KindEndObject {
-		b, err := w.readName()
+	var names nameSet
+	for first := true; ; first = false {
+		if more, err := w.src.more('}', first); err != nil {
+			return err
+		} else if !more {
+			break
+		}
+		raw, err := w.src.name()
+		if err != nil {
+			return err
+		}
+		b, err := w.unquoteName(raw)
 		if err != nil {
 			return err
 		}
 		name := string(b)
+		if !w.src.trusted && !names.add(name) {
+			return errSyntax
+		}
 		if n.key.kind == kindEnum {
 			i := slices.Index(n.key.values, any(name))
 			if i < 0 {
 				if len(unknown) < maxIssues {
 					unknown = append(unknown, name)
 				}
-				if err := w.dec.SkipValue(); err != nil {
+				if _, err := w.src.skip(); err != nil {
 					return err
 				}
 				continue
@@ -769,7 +777,7 @@ func (w *walker) record(n *compiled) error {
 			kw.string(n.key, name, nil)
 			if len(kw.issues) > 0 {
 				w.add(n, message{}, Issue{Code: InvalidKey, Origin: "record", Path: []any{name}, Issues: kw.issues}, true)
-				if err := w.dec.SkipValue(); err != nil {
+				if _, err := w.src.skip(); err != nil {
 					return err
 				}
 				continue
@@ -783,9 +791,6 @@ func (w *walker) record(n *compiled) error {
 			return err
 		}
 		w.pop()
-	}
-	if _, err := w.dec.ReadToken(); err != nil {
-		return err
 	}
 	for i, ok := range seen {
 		if ok || n.item.isOptional() {

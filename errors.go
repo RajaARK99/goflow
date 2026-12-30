@@ -147,7 +147,7 @@ func (c *Context) recovered(v any) {
 
 // resolve decides what the client is told about err.
 func (c *Context) resolve(err error) *Error {
-	if errors.Is(c.base.Err(), context.Canceled) {
+	if errors.Is(c.orig.Context().Err(), context.Canceled) {
 		return errClientGone
 	}
 	if errors.Is(err, context.DeadlineExceeded) && errors.Is(c.Context().Err(), context.DeadlineExceeded) {

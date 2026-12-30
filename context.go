@@ -19,16 +19,17 @@ import (
 type Context struct {
 	router *Router
 	req    *http.Request
-	base   context.Context // as received from the server
+	orig   *http.Request // as received from the server
 	res    *response
 	root   response
 
-	route    *compiled // nil for unmatched requests
-	params   []string  // still escaped
-	paramBuf [5]string // enough for most routes
-	values   []contextValue
-	maxBody  int64
-	lazy     *lazyState
+	route  *compiled // nil for unmatched requests
+	path   string    // the matched path, of which the parameters are parts
+	params [5]route.Span
+	values *contextValue
+	lazy   *lazyState
+
+	escaped bool // the parameters must be decoded
 
 	implicit bool // a net/http handler ran, so an empty response is a 200
 	failed   bool // a failure was already reported and rendered
@@ -38,7 +39,8 @@ type Context struct {
 // lazyState is what many requests do not need. Keeping it apart makes the
 // Context, which every request allocates, smaller.
 type lazyState struct {
-	allow string // methods of an unmatched path
+	allow  string       // methods of an unmatched path
+	params []route.Span // of routes with many parameters
 
 	query    url.Values
 	queryErr error
@@ -55,7 +57,10 @@ func (c *Context) more() *lazyState {
 	return c.lazy
 }
 
-type contextValue struct{ key, value any }
+type contextValue struct {
+	key, value any
+	next       *contextValue
+}
 
 // Request returns the current request.
 func (c *Context) Request() *http.Request { return c.req }
@@ -76,11 +81,24 @@ func (c *Context) Param(name string) string {
 	if c.route != nil {
 		for i, n := range c.route.names {
 			if n == name {
-				return route.Unescape(c.params[i])
+				return c.param(i)
 			}
 		}
 	}
 	return ""
+}
+
+// param returns the decoded value of the parameter with index i.
+func (c *Context) param(i int) string {
+	spans := c.params[:]
+	if len(c.route.names) > len(spans) {
+		spans = c.lazy.params
+	}
+	v := c.path[spans[i].Start:spans[i].End]
+	if c.escaped {
+		v = route.Unescape(v)
+	}
+	return v
 }
 
 // Query returns the first value of a query parameter, or "".
@@ -123,12 +141,16 @@ func (c *Context) readBody() ([]byte, error) {
 	if c.req.Body == nil {
 		return nil, nil
 	}
+	limit := c.router.cfg.maxBody
+	if c.route != nil {
+		limit = c.route.maxBody
+	}
 	var buf bytes.Buffer
 	if n := c.req.ContentLength; n > 0 {
 		// A client can claim any length, so do not trust a large one.
-		buf.Grow(int(min(n, c.maxBody, 1<<20)) + bytes.MinRead)
+		buf.Grow(int(min(n, limit, 1<<20)) + bytes.MinRead)
 	}
-	_, err := buf.ReadFrom(http.MaxBytesReader(c.root.ResponseWriter, c.req.Body, c.maxBody))
+	_, err := buf.ReadFrom(http.MaxBytesReader(c.root.ResponseWriter, c.req.Body, limit))
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return nil, errBodyTooLarge.WithCause(err)
 	}
@@ -252,20 +274,20 @@ func (k *Key[T]) String() string { return k.name }
 
 // Set stores v in the request.
 func (k *Key[T]) Set(c *Context, v T) {
-	for i := range c.values {
-		if c.values[i].key == any(k) {
-			c.values[i].value = v
+	for e := c.values; e != nil; e = e.next {
+		if e.key == any(k) {
+			e.value = v
 			return
 		}
 	}
-	c.values = append(c.values, contextValue{k, v})
+	c.values = &contextValue{k, v, c.values}
 }
 
 // Get returns the stored value and whether there is one.
 func (k *Key[T]) Get(c *Context) (v T, ok bool) {
-	for i := range c.values {
-		if c.values[i].key == any(k) {
-			v, _ = c.values[i].value.(T) // a nil interface value stays the zero T
+	for e := c.values; e != nil; e = e.next {
+		if e.key == any(k) {
+			v, _ = e.value.(T) // a nil interface value stays the zero T
 			return v, true
 		}
 	}

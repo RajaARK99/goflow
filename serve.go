@@ -18,7 +18,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		t = r.table.Load()
 	}
 
-	c := &Context{router: r, req: req, base: req.Context(), maxBody: r.cfg.maxBody}
+	c := &Context{router: r, req: req, orig: req}
 	c.root.ResponseWriter = w
 	c.res = &c.root
 	defer c.close()
@@ -33,7 +33,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 // match selects the handler for a request and records its parameters.
 func (t *table) match(c *Context) HandlerFunc {
-	path, ok := route.Normalize(c.req.URL)
+	path, escaped, ok := route.Normalize(c.req.URL)
 	if !ok {
 		return t.unmatched
 	}
@@ -42,8 +42,7 @@ func (t *table) match(c *Context) HandlerFunc {
 		m = t.find(http.MethodGet, path, c)
 	}
 	if m != nil {
-		c.route = m
-		c.maxBody = m.maxBody
+		c.route, c.path, c.escaped = m, path, escaped
 		return m.handler
 	}
 	c.more().allow = t.allowed(path)
@@ -55,8 +54,10 @@ func (t *table) find(method, path string, c *Context) *compiled {
 	if tree == nil {
 		return nil
 	}
-	m, vals := tree.Find(path, c.paramBuf[:0])
-	c.params = vals
+	m, spans := tree.Find(path, c.params[:0])
+	if len(spans) > len(c.params) {
+		c.more().params = spans
+	}
 	return m
 }
 
