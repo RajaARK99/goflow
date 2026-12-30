@@ -2,7 +2,7 @@
 
 A schema-driven HTTP API framework for Go, built on `net/http` with no third-party dependencies.
 
-> **Early development.** The router, middleware, and error handling work. Schemas, typed procedures, and OpenAPI generation are specified but not built yet. See the [specification](docs/goflow-specification.md).
+> **Early development.** The router, middleware, error handling, and the schema library work. Typed procedures, which connect schemas to routes, and OpenAPI generation are specified but not built yet. See the [specification](docs/goflow-specification.md).
 
 Requires Go 1.27 or later.
 
@@ -35,6 +35,29 @@ func main() {
 - `:name` matches one path segment, and a final `*name` matches the rest. Static segments win over parameters, and parameters over wildcards, in any registration order.
 - Handlers return errors. A `goflow.Error` becomes an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) response; any other error becomes a generic 500 and is only logged.
 - `FromHTTP` and `WrapHTTP` connect existing `net/http` handlers and middleware.
+
+## Schemas
+
+The package `goflow/z` follows [Zod v4](https://zod.dev): the same rules, error codes, and messages. It also works without the framework.
+
+```go
+type CreateUser struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+	Age   *int   `json:"age"`
+}
+
+var CreateUserSchema = z.Object(
+	z.Field("name", z.String("Name must be text").Min(2, "Name is too short")),
+	z.Field("email", z.Email("Enter a valid email address")),
+	z.Field("age", z.Int().Min(18).Optional()),
+)
+
+users, err := z.Compile[CreateUser](CreateUserSchema) // once, at startup
+user, err := users.Parse(body)
+```
+
+Unknown keys are rejected, unlike `z.object`; `Strip` and `Loose` change that. The package documentation lists all differences from Zod.
 
 ## Development
 
