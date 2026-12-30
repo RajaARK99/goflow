@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Project** | Goflow, Go package `goflow` |
-| **Status** | Specification, approved. Steps 0 to 7 of [Section 18.2](#182-order) (setup, router, middleware, errors, schema library, procedures, OpenAPI) are implemented. External schemas and the benchmark suite are not |
+| **Status** | Specification, approved. Steps 0 to 7 of [Section 18.2](#182-order) (setup, router, middleware, errors, schema library, procedures, OpenAPI) are implemented. Of the last step, the benchmark suite and the conformance tests exist. External schemas do not |
 | **Research and access date** | 2026-12-30 |
 | **Verified against** | Go 1.27.5, OpenAPI 3.2.1, Fiber v3.8.0, bunrouter v1.0.23, zog v0.24.0, Zod v4.6.7, oRPC v1.17.4 / v2 beta |
 | **Module path** | `github.com/RajaARK99/goflow` |
@@ -1955,6 +1955,31 @@ Each baseline must do equivalent work. A routing benchmark that skips parameter 
 6. Compare results only within one Go version. Go 1.27 changed small-object allocation, so earlier baselines are not comparable.
 7. End-to-end runs use a separate load-generator process, 30 s after 10 s of warm-up, five repetitions, reporting throughput with p50, p95, and p99.
 8. Publish with every result: Go version and `GOEXPERIMENT`, OS and kernel, CPU model and core count, memory, `GOMAXPROCS`, `GOGC`, dependency versions, commit, command line, and raw output.
+
+### 14.6 First results
+
+Measured on 2026-12-31 on a laptop, in a Linux container. The full report, with raw data and its limits, is [`benchmarks/README.md`](../benchmarks/README.md).
+
+| Target | Result |
+|---|---|
+| All allocation targets | Met |
+| Input validation | Met: 1.75× `json.Unmarshal` |
+| Endpoint without an output schema | Met |
+| Routing against bunrouter | Missed: 1.6× to 7.7× |
+| Routing against `ServeMux` | Partly missed: 0.74× to 1.18× |
+| Checked output | Missed: 2.5× |
+| Median latency end to end | 1.10× with one connection; missed with 64 (1.56×) and 256 (1.94×) |
+
+**Checked against the design, as Section 14.2 asks.** The routing target cannot be met without pooling the `Context`, which Section 10.3 rejects: the smallest possible request takes about 130 ns, a large part of it for allocation, and 22 ns in bunrouter, which allocates nothing. The output target conflicts with checking exactly what is sent, since reading JSON takes longer than writing it.
+
+**Proposal, not yet approved by the owner:**
+
+| Target | Proposed new value |
+|---|---|
+| Routing against bunrouter | At most 250 ns more per request, instead of a ratio |
+| Routing against `ServeMux` | At most 1.25× |
+| Checked output | At most 2.75× |
+| End to end | At most 1.25× the median latency with one connection, and at least 80% of the throughput under load |
 
 **CI.** Allocation targets are enforced with `testing.AllocsPerRun`. Time is reported but does not fail the build, because shared runners are too noisy.
 

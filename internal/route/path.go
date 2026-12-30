@@ -13,10 +13,24 @@ import (
 // a slash, and paths with empty or dot segments, encoded or not.
 func Normalize(u *url.URL) (path string, ok bool) {
 	path = u.Path
-	if !strings.HasPrefix(path, "/") || strings.Contains(path, "//") && u.RawPath == "" || hasDotSegment(path) {
+	if path == "" || path[0] != '/' {
 		return "", false
 	}
-	if u.RawPath == "" && !strings.Contains(path, "%") {
+	plain := u.RawPath == ""
+	for i := range len(path) {
+		switch path[i] {
+		case '%':
+			plain = false
+		case '/':
+			if i+1 == len(path) {
+				break
+			}
+			if path[i+1] == '/' && u.RawPath == "" || path[i+1] == '.' && isDotSegment(path[i+1:]) {
+				return "", false
+			}
+		}
+	}
+	if plain {
 		return path, true
 	}
 	escaped := u.EscapedPath()
@@ -45,18 +59,13 @@ func Normalize(u *url.URL) (path string, ok bool) {
 	return b.String(), true
 }
 
-// hasDotSegment looks at the decoded path, so it also finds dot segments
-// that are only visible after decoding a slash, as in "..%2Fetc".
-func hasDotSegment(path string) bool {
-	if !strings.Contains(path, "/.") {
-		return false
-	}
-	for s := range strings.SplitSeq(path, "/") {
-		if s == "." || s == ".." {
-			return true
-		}
-	}
-	return false
+// isDotSegment reports whether s starts with the segment "." or "..". It is
+// applied to the decoded path, so it also finds dot segments that are only
+// visible after decoding a slash, as in "..%2Fetc".
+func isDotSegment(s string) bool {
+	s = strings.TrimPrefix(s, ".")
+	s = strings.TrimPrefix(s, ".")
+	return s == "" || s[0] == '/'
 }
 
 // Unescape decodes a value matched in a normalized path.

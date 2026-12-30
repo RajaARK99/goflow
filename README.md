@@ -114,6 +114,10 @@ createUser := goflow.Procedure().
 - `goflow.Hidden()` leaves a route out.
 - To show the document in Scalar or Swagger UI, add one of the pages in [section 13 of the specification](docs/goflow-specification.md#13-scalar-and-swagger-integration) to your application.
 
+## Performance
+
+On a laptop, checking and decoding 1 KB of JSON took 1.75 times as long as `json.Unmarshal` alone, and Goflow served 3 to 15% fewer requests per second than a plain `net/http` handler written by hand that does fewer checks. bunrouter and Fiber are faster. [benchmarks/README.md](benchmarks/README.md) has all results, including the targets that were missed.
+
 ## Development
 
 ```sh

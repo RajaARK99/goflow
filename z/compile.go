@@ -21,6 +21,7 @@ type compiled struct {
 	item     *compiled // also the target of kindLazy
 	maxItems int
 	refined  bool   // has refinements
+	readsRaw bool   // root only: a refinement below needs the canonical form
 	fallback []byte // canonical default
 	// bytesOnly: accepts can apply all rules of a kindString.
 	bytesOnly bool
@@ -206,6 +207,9 @@ func compileFor(s Schema, t reflect.Type, cfg compileConfig) (*compiled, error) 
 		b := binder{c: &c, seen: map[binding]bool{}, output: cfg.output}
 		b.bind(root, t, "")
 		b.refinements()
+		for _, n := range c.memo {
+			root.readsRaw = root.readsRaw || n.refined && n.kind >= kindAny
+		}
 	}
 	if len(c.errs) > 0 {
 		return nil, fmt.Errorf("z: invalid schema for %v:\n%w", t, errors.Join(c.errs...))

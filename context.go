@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -26,20 +25,34 @@ type Context struct {
 
 	route    *compiled // nil for unmatched requests
 	params   []string  // still escaped
-	paramBuf [8]string
-	allow    string
-	query    url.Values
-	queryErr error
+	paramBuf [5]string // enough for most routes
 	values   []contextValue
-
-	maxBody int64
-	body    []byte
-	bodyErr error
-	hasBody bool
+	maxBody  int64
+	lazy     *lazyState
 
 	implicit bool // a net/http handler ran, so an empty response is a 200
 	failed   bool // a failure was already reported and rendered
 	closed   bool
+}
+
+// lazyState is what many requests do not need. Keeping it apart makes the
+// Context, which every request allocates, smaller.
+type lazyState struct {
+	allow string // methods of an unmatched path
+
+	query    url.Values
+	queryErr error
+
+	body    []byte
+	bodyErr error
+	hasBody bool
+}
+
+func (c *Context) more() *lazyState {
+	if c.lazy == nil {
+		c.lazy = new(lazyState)
+	}
+	return c.lazy
 }
 
 type contextValue struct{ key, value any }
@@ -75,10 +88,11 @@ func (c *Context) Query(name string) string { return c.QueryValues().Get(name) }
 
 // QueryValues returns all query parameters. Malformed pairs are left out.
 func (c *Context) QueryValues() url.Values {
-	if c.query == nil {
-		c.query, c.queryErr = url.ParseQuery(c.req.URL.RawQuery)
+	l := c.more()
+	if l.query == nil {
+		l.query, l.queryErr = url.ParseQuery(c.req.URL.RawQuery)
 	}
-	return c.query
+	return l.query
 }
 
 // Header returns the first value of a request header, or "".
@@ -97,25 +111,31 @@ func (c *Context) RoutePattern() string {
 // with status 413. The limit does not apply to code that reads
 // Request().Body itself.
 func (c *Context) Body() ([]byte, error) {
-	if !c.hasBody {
-		c.hasBody = true
-		c.body, c.bodyErr = c.readBody()
+	l := c.more()
+	if !l.hasBody {
+		l.hasBody = true
+		l.body, l.bodyErr = c.readBody()
 	}
-	return c.body, c.bodyErr
+	return l.body, l.bodyErr
 }
 
 func (c *Context) readBody() ([]byte, error) {
 	if c.req.Body == nil {
 		return nil, nil
 	}
-	b, err := io.ReadAll(http.MaxBytesReader(c.root.ResponseWriter, c.req.Body, c.maxBody))
+	var buf bytes.Buffer
+	if n := c.req.ContentLength; n > 0 {
+		// A client can claim any length, so do not trust a large one.
+		buf.Grow(int(min(n, c.maxBody, 1<<20)) + bytes.MinRead)
+	}
+	_, err := buf.ReadFrom(http.MaxBytesReader(c.root.ResponseWriter, c.req.Body, c.maxBody))
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return nil, errBodyTooLarge.WithCause(err)
 	}
 	if err != nil {
 		return nil, errBodyRead.WithCause(err)
 	}
-	return b, nil
+	return buf.Bytes(), nil
 }
 
 // BindJSON decodes the request body into dst without validation. Member names

@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"net/textproto"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -133,9 +134,10 @@ func planInput(b ProcedureBuilder, method string, params []string) (*textInput, 
 
 // requestText supplies the text fields of one request.
 type requestText struct {
-	c    *Context
-	plan *textInput
-	one  [1]string // avoids allocating a slice per path parameter
+	c     *Context
+	plan  *textInput
+	query url.Values
+	one   [1]string // avoids allocating a slice per path parameter
 }
 
 func (t *requestText) Text(i int) []string {
@@ -145,7 +147,7 @@ func (t *requestText) Text(i int) []string {
 		t.one[0] = route.Unescape(t.c.params[t.plan.params[i]])
 		return t.one[:]
 	case inQuery:
-		return t.c.query[f.Key]
+		return t.query[f.Key]
 	default:
 		return t.c.req.Header.Values(f.Key)
 	}
@@ -156,7 +158,7 @@ func (t *requestText) ExtraKeys() (string, []string) {
 		return "", nil
 	}
 	var extra []string
-	for k := range t.c.query {
+	for k := range t.query {
 		if !slices.Contains(t.plan.keys, k) {
 			extra = append(extra, k)
 		}
@@ -214,15 +216,16 @@ func inputReader[I any](b ProcedureBuilder, method string, params []string) (fun
 		if empty {
 			data = []byte("{}")
 		}
+		var query url.Values
 		if plan.query {
-			if c.QueryValues(); c.queryErr != nil {
-				return errMalformedQuery.WithCause(c.queryErr)
+			if query = c.QueryValues(); c.lazy.queryErr != nil {
+				return errMalformedQuery.WithCause(c.lazy.queryErr)
 			}
 		}
 
 		opts := make([]z.ParseOption, 0, 2)
 		if plan.object {
-			opts = append(opts, z.WithText(&requestText{c: c, plan: plan}))
+			opts = append(opts, z.WithText(&requestText{c: c, plan: plan, query: query}))
 		}
 		if m := c.router.cfg.messages; m != nil {
 			opts = append(opts, z.WithMessages(func(iss z.Issue) string { return m(c, iss) }))
