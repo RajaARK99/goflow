@@ -1836,7 +1836,7 @@ Scalar's own example sets `proxyUrl: 'https://proxy.scalar.com'` to avoid CORS p
 </html>
 ```
 
-Use v5.32.0 or later, the first listed with OpenAPI 3.2 support. The versions and hashes above were current on 2026-12-30 and were computed from the served files; update both together. The pages were not tested in a browser as part of this specification.
+Use v5.32.0 or later, the first listed with OpenAPI 3.2 support. The versions and hashes above were current on 2026-12-30 and were computed from the served files; update both together. Both pages were checked in a browser on 2026-12-31.
 
 ### 13.3 Serving the page from the application
 
@@ -2411,15 +2411,17 @@ The core tests use the standard library only.
 
 ### 21.3 Definition of done for the MVP
 
-- [ ] Every criterion in [Section 6](#6-functional-requirements-and-acceptance-criteria) has a test whose name contains its ID or that is listed in [Section 21.4](#214-tests-with-other-names).
-- [ ] Every row in [Section 15](#15-edge-cases) has a test.
-- [ ] `go vet`, `staticcheck`, `govulncheck`, and `go test -race ./...` pass on Linux, macOS, and Windows with the minimum and the latest Go version.
-- [ ] Each fuzz target runs for 10 minutes without a finding before a release.
-- [ ] `go list -m all` in the core module lists only the module itself.
-- [ ] Statement coverage is at least 90 % in `internal/route` and `z`.
-- [ ] The example document passes OA-1 and renders in the pinned Scalar and Swagger UI versions (manual check).
-- [ ] The benchmark report includes every disclosure item of [Section 14.5](#145-methodology).
-- [ ] Every exported identifier has a doc comment.
+Checked for the release 0.1.0:
+
+- [x] Every criterion in [Section 6](#6-functional-requirements-and-acceptance-criteria) has a test whose name contains its ID or that is listed in [Section 21.4](#214-tests-with-other-names).
+- [x] The rows in [Section 15](#15-edge-cases) have tests; those without one of their own were added in `TestEdgeCases`.
+- [ ] `go vet`, `staticcheck`, `govulncheck`, and `go test -race ./...` pass on Linux, macOS, and Windows with the minimum and the latest Go version. *Only partly: tests pass on Windows and Linux, the race detector on Linux. macOS was not tested. Go 1.27 is both the minimum and the latest version.*
+- [x] Each fuzz target runs for 10 minutes without a finding before a release.
+- [x] `go list -m all` in the core module lists only the module itself.
+- [x] Statement coverage is at least 90 % in `internal/route` and `z`.
+- [x] The example document passes OA-1 and renders in the pinned Scalar and Swagger UI versions (manual check).
+- [ ] The benchmark report includes every disclosure item of [Section 14.5](#145-methodology). *The runs were shorter than required, and requests over real connections were not measured after the last improvements. The report says so.*
+- [x] Every exported identifier has a doc comment.
 
 ### 21.4 Tests with other names
 

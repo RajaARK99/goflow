@@ -29,7 +29,9 @@ go test -race ./...
 go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 ```
 
-Run each fuzz target for ten minutes, for example `go test ./z -run '^$' -fuzz '^FuzzSyntax$' -fuzztime 10m`. The targets are `FuzzTreeAgainstReference` and `FuzzNormalize` in `internal/route`, and `FuzzParse`, `FuzzText`, `FuzzSyntax`, and `FuzzEmail` in `z`.
+Run each fuzz target for ten minutes, for example `go test ./z -run '^$' -fuzz '^FuzzSyntax$' -fuzztime 10m -fuzzminimizetime 20x`. Without the last option, Go can spend most of the time on shortening its samples. The targets are `FuzzTreeAgainstReference` and `FuzzNormalize` in `internal/route`, and `FuzzParse`, `FuzzText`, `FuzzSyntax`, and `FuzzEmail` in `z`.
+
+Open the pages in `examples/docsui` in a browser and look at them.
 
 ## A private repository
 

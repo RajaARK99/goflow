@@ -137,6 +137,7 @@ type requestText struct {
 	one   [1]string // avoids allocating a slice per path parameter
 }
 
+// Text implements [z.TextSource].
 func (t *requestText) Text(i int) []string {
 	f := &t.plan.fields[i]
 	switch f.In {
@@ -150,6 +151,7 @@ func (t *requestText) Text(i int) []string {
 	}
 }
 
+// ExtraKeys implements [z.TextSource].
 func (t *requestText) ExtraKeys() (string, []string) {
 	if !t.plan.query {
 		return "", nil
