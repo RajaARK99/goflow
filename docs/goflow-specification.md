@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Project** | Goflow, Go package `goflow` |
-| **Status** | Specification, approved. Steps 0 to 3 of [Section 18.2](#182-order) (setup, router, middleware, errors) are implemented. Schemas, procedures, and OpenAPI are not |
+| **Status** | Specification, approved. Steps 0 to 4 of [Section 18.2](#182-order) (setup, router, middleware, errors, schema library) are implemented. Procedures and OpenAPI are not |
 | **Research and access date** | 2026-12-30 |
 | **Verified against** | Go 1.27.5, OpenAPI 3.2.1, Fiber v3.8.0, bunrouter v1.0.23, zog v0.24.0, Zod v4.6.7, oRPC v1.17.4 / v2 beta |
 | **Module path** | `github.com/RajaARK99/goflow` |
@@ -160,7 +160,7 @@ MIT licence. zog's main branch (commit `2434a9a`) is ahead of the latest release
 | Verified behaviour | Lesson for Goflow |
 |---|---|
 | Immutable schemas composed by chaining; `.extend`, `.pick`, `.omit`, `.partial`. | Adopt `Extend`, `Pick`, and `Omit`. `Partial` is later. |
-| `z.object` is separate from `z.strictObject` and `z.looseObject`. | Goflow objects are strict by default; `AllowUnknown()` opts out. |
+| `z.object` is separate from `z.strictObject` and `z.looseObject`. | Goflow objects are strict by default; `Strip()` and `Loose()` opt out. |
 | Optional, nullable, and nullish are distinct. | Adopt the distinction ([Section 7.4](#74-optional-nullable-and-default)). |
 | All checks run and accumulate; refinements are skipped once a non-continuable issue (such as a wrong type) has occurred. `path` places an issue on a field. | Adopt all three. |
 | `toJSONSchema` **throws** by default on unrepresentable types, and supports input and output variants. | Report rather than omit. Goflow reports by default and offers a strict mode. |
@@ -342,8 +342,8 @@ type None struct{}
 func Procedure() ProcedureBuilder
 
 func (b ProcedureBuilder) Use(mw ...Middleware) ProcedureBuilder
-func (b ProcedureBuilder) Input(s Schema) ProcedureBuilder
-func (b ProcedureBuilder) Output(s Schema, opts ...OutputOption) ProcedureBuilder
+func (b ProcedureBuilder) Input(s z.Schema, opts ...InputOption) ProcedureBuilder
+func (b ProcedureBuilder) Output(s z.Schema, opts ...OutputOption) ProcedureBuilder
 func (b ProcedureBuilder) Status(code int) ProcedureBuilder
 func (b ProcedureBuilder) Errors(errs ...*Error) ProcedureBuilder
 func (b ProcedureBuilder) Summary(s string) ProcedureBuilder
@@ -358,6 +358,12 @@ func (b ProcedureBuilder) Handler[I, O any](fn func(ctx *Context, in I) (O, erro
 
 // DocumentOnly publishes an output schema without validating against it.
 func DocumentOnly() OutputOption
+
+// Sources of top-level input fields, where the default is not wanted.
+func FromPath(fields ...string) InputOption
+func FromQuery(fields ...string) InputOption
+func FromBody(fields ...string) InputOption
+func FromHeader(field, header string) InputOption
 ```
 
 An `*Endpoint` is immutable and may be registered on several routes.
@@ -425,93 +431,55 @@ func (k *Key[T]) Get(c *Context) (v T, ok bool)
 
 ### 5.6 Schemas
 
-The capability list and semantics are in [Section 7](#7-custom-public-schema-library).
+**Implemented** in the package `github.com/RajaARK99/goflow/z`. The package documentation (`go doc -all ./z`) is the reference; this is an overview.
 
-<!-- api -->
+| Group | API |
+|---|---|
+| Text | `String`, `Email`, `UUID`, `URL`, `ISODate`, `ISOTime`, `ISODateTime`, `ISODateTimeOffset`, `IPv4`, `IPv6`, `Base64` |
+| Text rules | `Min`, `Max`, `Length`, `Nonempty`, `Regex`, `StartsWith`, `EndsWith`, `Includes`, `Trim`, `ToLowerCase`, `ToUpperCase` |
+| Numbers | `Int`, `Int32`, `Int64`, `Number` with `Min`, `Max`, `Gt`, `Lt`, `Positive`, `Negative`, `Nonnegative`, `Nonpositive`, `MultipleOf` |
+| Other values | `Bool`, `Enum`, `Literal`, `Any` |
+| Containers | `Object`, `Array`, `Record`, `Lazy` |
+| Objects | `Strip`, `Loose`, `Strict`, `Extend`, `Pick`, `Omit`, `Partial` |
+| All schemas | `Optional`, `Nullable`, `Nullish`, `Error`, `Describe`, `Meta` |
+| Custom rules | `Refine`, and on objects and arrays `SuperRefine`; `Path` on objects |
+| Use | `Compile[T]`, then `Parse` and `Validate`; `WithMessages`; `Error.Pretty`, `Error.Flatten` |
+| Go types | `Opt[T]` distinguishes absent from null |
+
+Constructors and rules take an optional message:
+
+<!-- example: messages/main.go -->
 ```go
-// Schema is implemented only by types in this package. Other libraries
-// connect through External.
-type Schema interface {
-	definition() *definition
+package main
+
+import (
+	"fmt"
+
+	"github.com/RajaARK99/goflow/z"
+)
+
+type Signup struct {
+	Name     string `json:"name"`
+	Password string `json:"password"`
+	Confirm  string `json:"confirm"`
 }
 
-func String() *StringSchema
-func Int() *IntSchema
-func Number() *NumberSchema
-func Bool() *BoolSchema
-func Object(fields ...FieldDef) *ObjectSchema
-func Array(items Schema) *ArraySchema
-func Lazy(fn func() Schema) *LazySchema
-func External(s ExternalSchema) *ExternalRef
+var SignupSchema = z.Object(
+	z.Field("name", z.String("Name must be text").Min(2, "Name is too short")),
+	z.Field("password", z.String().Min(8).Error(func(iss z.Issue) string {
+		return fmt.Sprintf("Use at least %v characters", iss.Minimum)
+	})),
+	z.Field("confirm", z.String()),
+).Refine(func(s Signup) bool { return s.Password == s.Confirm }, "Passwords do not match").Path("confirm")
 
-// Field declares an object member. Fields are required unless the schema
-// is Optional or has a Default.
-func Field(name string, s Schema, opts ...FieldOption) FieldDef
-func FromPath() FieldOption
-func FromQuery() FieldOption
-func FromHeader(name string) FieldOption
-func FromBody() FieldOption
-
-func (s *StringSchema) Min(n int) *StringSchema
-func (s *StringSchema) Max(n int) *StringSchema
-func (s *StringSchema) Pattern(re string) *StringSchema
-func (s *StringSchema) Enum(values ...string) *StringSchema
-func (s *StringSchema) Email() *StringSchema
-func (s *StringSchema) UUID() *StringSchema
-func (s *StringSchema) URI() *StringSchema
-func (s *StringSchema) Date() *StringSchema
-func (s *StringSchema) DateTime() *StringSchema
-func (s *StringSchema) Default(v string) *StringSchema
-func (s *StringSchema) Refine(name string, fn func(v string) error) *StringSchema
-
-func (s *IntSchema) Min(n int64) *IntSchema
-func (s *IntSchema) Max(n int64) *IntSchema
-func (s *IntSchema) MultipleOf(n int64) *IntSchema
-func (s *IntSchema) Enum(values ...int64) *IntSchema
-func (s *IntSchema) Default(v int64) *IntSchema
-func (s *IntSchema) Refine(name string, fn func(v int64) error) *IntSchema
-
-func (s *NumberSchema) Min(n float64) *NumberSchema
-func (s *NumberSchema) Max(n float64) *NumberSchema
-func (s *NumberSchema) GreaterThan(n float64) *NumberSchema
-func (s *NumberSchema) LessThan(n float64) *NumberSchema
-func (s *NumberSchema) Default(v float64) *NumberSchema
-func (s *NumberSchema) Refine(name string, fn func(v float64) error) *NumberSchema
-
-func (s *BoolSchema) Default(v bool) *BoolSchema
-
-func (s *ArraySchema) Min(n int) *ArraySchema
-func (s *ArraySchema) Max(n int) *ArraySchema
-
-func (s *ObjectSchema) AllowUnknown() *ObjectSchema
-func (s *ObjectSchema) Extend(fields ...FieldDef) *ObjectSchema
-func (s *ObjectSchema) Pick(names ...string) *ObjectSchema
-func (s *ObjectSchema) Omit(names ...string) *ObjectSchema
-func (s *ObjectSchema) Refine[T any](name string, fn func(v T) error) *ObjectSchema
-
-// FieldError places a refinement failure on one field of the object.
-func FieldError(field, message string) error
-```
-
-Every schema type also has the following methods, each returning its own concrete type so that chains keep working. `StringSchema` is shown:
-
-<!-- api -->
-```go
-func (s *StringSchema) Optional() *StringSchema
-func (s *StringSchema) Nullable() *StringSchema
-func (s *StringSchema) Describe(text string) *StringSchema
-func (s *StringSchema) Example(v any) *StringSchema
-func (s *StringSchema) Named(component string) *StringSchema
-```
-
-A schema can also be used without HTTP, which is how the library is unit-tested and reused:
-
-<!-- api -->
-```go
-// Compile checks s against T and returns a reusable, concurrency-safe validator.
-func Compile[T any](s Schema) (*Validator[T], error)
-func (v *Validator[T]) Parse(data []byte) (T, error)
-func (v *Validator[T]) Validate(value T) error
+func main() {
+	signups, err := z.Compile[Signup](SignupSchema)
+	if err != nil {
+		panic(err)
+	}
+	_, err = signups.Parse([]byte(`{"name":"A","password":"secret","confirm":"x"}`))
+	fmt.Println(err)
+}
 ```
 
 ### 5.7 Errors
@@ -524,7 +492,7 @@ type Error struct {
 	Code    string
 	Message string
 	Details any
-	Issues  []Issue
+	Issues  []z.Issue
 	cause   error
 }
 
@@ -538,15 +506,6 @@ func (e *Error) Is(target error) bool
 // WithCause and WithDetails return copies; package-level sentinels are safe.
 func (e *Error) WithCause(err error) *Error
 func (e *Error) WithDetails(v any) *Error
-
-// Issue is one validation failure.
-type Issue struct {
-	In      string         `json:"in"`
-	Pointer string         `json:"pointer"`
-	Code    string         `json:"code"`
-	Detail  string         `json:"detail"`
-	Params  map[string]any `json:"params,omitempty"`
-}
 
 // ErrorEvent is passed to the error hook. It is for servers, not clients.
 type ErrorEvent struct {
@@ -610,12 +569,7 @@ OAuth 2.0 flow objects are not modelled in the MVP. `Type: "oauth2"` is a finali
 ```go
 package main
 
-import (
-	"errors"
-	"strings"
-
-	"github.com/RajaARK99/goflow"
-)
+import "github.com/RajaARK99/goflow/z"
 
 type Role string
 
@@ -641,38 +595,32 @@ type User struct {
 }
 
 var (
-	RoleSchema = goflow.String().Enum("admin", "member").Named("Role")
+	RoleSchema = z.Enum([]Role{"admin", "member"}).Meta(z.Meta{ID: "Role"})
 
-	CreateUserSchema = goflow.Object(
-		goflow.Field("name", goflow.String().Min(2).Max(100).Refine("not_blank", notBlank)),
-		goflow.Field("email", goflow.String().Email()),
-		goflow.Field("age", goflow.Int().Min(18).Max(150).Optional()),
-		goflow.Field("role", RoleSchema.Default("member")),
-	).Named("CreateUser")
+	CreateUserSchema = z.Object(
+		z.Field("name", z.String().Trim().Min(2).Max(100)),
+		z.Field("email", z.Email("Enter a valid email address")),
+		z.Field("age", z.Int().Min(18).Max(150).Optional()),
+		z.Field("role", RoleSchema.Default("member")),
+	).Meta(z.Meta{ID: "CreateUser"})
 
 	// id comes from the path because the route declares :id. expand comes
-	// from the query because the method is GET.
-	GetUserSchema = goflow.Object(
-		goflow.Field("id", goflow.Int().Min(1)),
-		goflow.Field("expand", goflow.Bool().Default(false)),
-		goflow.Field("traceId", goflow.String().Default(""), goflow.FromHeader("X-Trace-Id")),
+	// from the query because the method is GET. traceId is assigned to a
+	// header where the schema is used.
+	GetUserSchema = z.Object(
+		z.Field("id", z.Int().Min(1)),
+		z.Field("expand", z.Bool().Default(false)),
+		z.Field("traceId", z.String().Default("")),
 	)
 
-	UserSchema = goflow.Object(
-		goflow.Field("id", goflow.Int()),
-		goflow.Field("name", goflow.String()),
-		goflow.Field("email", goflow.String().Email()),
-		goflow.Field("age", goflow.Int().Optional()),
-		goflow.Field("role", RoleSchema),
-	).Named("User")
+	UserSchema = z.Object(
+		z.Field("id", z.Int()),
+		z.Field("name", z.String()),
+		z.Field("email", z.Email()),
+		z.Field("age", z.Int().Optional()),
+		z.Field("role", RoleSchema),
+	).Meta(z.Meta{ID: "User"})
 )
-
-func notBlank(v string) error {
-	if strings.TrimSpace(v) == "" {
-		return errors.New("must not be blank")
-	}
-	return nil
-}
 ```
 
 **Procedures**
@@ -730,7 +678,7 @@ var authed = goflow.Procedure().
 // Input and output schemas: both validated.
 func getUser(store Store) *goflow.Endpoint {
 	return authed.
-		Input(GetUserSchema).
+		Input(GetUserSchema, goflow.FromHeader("traceId", "X-Trace-Id")).
 		Output(UserSchema).
 		Errors(ErrUserNotFound).
 		Summary("Get a user").
@@ -937,7 +885,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/RajaARK99/goflow"
+	"github.com/RajaARK99/goflow/z"
 )
 
 type Booking struct {
@@ -951,36 +899,33 @@ type Category struct {
 	Children []Category `json:"children"`
 }
 
-var BookingSchema = goflow.Object(
-	goflow.Field("startsAt", goflow.String().DateTime()),
-	goflow.Field("endsAt", goflow.String().DateTime()),
-	goflow.Field("note", goflow.String().Max(500).Nullable()),
-).Refine("ends_after_start", func(b Booking) error {
-	if !b.EndsAt.After(b.StartsAt) {
-		return goflow.FieldError("endsAt", "must be after startsAt")
-	}
-	return nil
-})
+var BookingSchema = z.Object(
+	z.Field("startsAt", z.ISODateTimeOffset()),
+	z.Field("endsAt", z.ISODateTimeOffset()),
+	z.Field("note", z.String().Max(500).Nullable()),
+).Refine(func(b Booking) bool { return b.EndsAt.After(b.StartsAt) }, "must be after startsAt").Path("endsAt")
 
-// Lazy breaks the initialisation cycle. Recursive schemas must be Named.
-func categorySchema() goflow.Schema { return CategorySchema }
-
-var CategorySchema *goflow.ObjectSchema
+// Lazy breaks the initialization cycle of a recursive schema.
+var CategorySchema *z.ObjectSchema
 
 func init() {
-	CategorySchema = goflow.Object(
-		goflow.Field("name", goflow.String().Min(1)),
-		goflow.Field("children", goflow.Array(goflow.Lazy(categorySchema)).Max(50)),
-	).Named("Category")
+	CategorySchema = z.Object(
+		z.Field("name", z.String().Min(1)),
+		z.Field("children", z.Array(z.Lazy(func() z.Schema { return CategorySchema })).Max(50)),
+	).Meta(z.Meta{ID: "Category"})
 }
 
 func main() {
-	v, err := goflow.Compile[Booking](BookingSchema)
+	bookings, err := z.Compile[Booking](BookingSchema)
 	if err != nil {
 		panic(err)
 	}
-	b, err := v.Parse([]byte(`{"startsAt":"2027-01-01T10:00:00Z","endsAt":"2027-01-01T11:00:00Z","note":null}`))
+	b, err := bookings.Parse([]byte(`{"startsAt":"2027-01-01T10:00:00Z","endsAt":"2027-01-01T11:00:00Z","note":null}`))
 	fmt.Println(b.EndsAt, err)
+
+	if _, err := z.Compile[Category](CategorySchema); err != nil {
+		panic(err)
+	}
 }
 ```
 
@@ -1047,11 +992,11 @@ Every criterion is written so that one automated test can decide it. All require
 |---|---|---|
 | IN-1 | The handler never sees invalid input | For each invalid case in [Section 15.3](#153-input-and-schema-validation), a counter in the handler stays at zero |
 | IN-2 | Malformed JSON | `{"a":`, `{} {}`, duplicate names, and invalid UTF-8 return 400 `malformed_json` |
-| IN-3 | Unknown fields | An undeclared member returns 422 with issue `unknown_field` and its pointer, at the root, in a nested object, and inside an array element. With `AllowUnknown` on that object, it is accepted |
-| IN-4 | No case-folding bypass | `{"age":20,"AGE":5}` returns 422 with `AllowUnknown` off. With it on, the handler receives `20` |
+| IN-3 | Unknown fields | An undeclared member returns 422 with issue `unrecognized_keys` and the path of its object, at the root, in a nested object, and inside an array element. With `Loose` or `Strip` on that object, it is accepted |
+| IN-4 | No case-folding bypass | `{"age":20,"AGE":5}` returns 422 by default. With `Loose` or `Strip`, the handler receives `20` |
 | IN-5 | All issues reported | A body with a short name, a bad email, and a missing field yields exactly three issues, in the specified order |
-| IN-6 | Pointers | A failure in the second element's `email` has pointer `#/users/1/email`. Names containing `/` and `~` are escaped per RFC 6901 |
-| IN-7 | Sources | Path, query, header, and body values land in the right struct fields. A body member named after a path field is `unknown_field` |
+| IN-6 | Paths | A failure in the second element's `email` has path `["users", 1, "email"]` |
+| IN-7 | Sources | Path, query, header, and body values land in the right struct fields. A body member named after a path field is `unrecognized_keys` |
 | IN-8 | Defaults | An absent field with a default reaches the handler with the default. An explicit `null` does not |
 | IN-9 | Body limit | Limit+1 bytes returns 413 `body_too_large`, with and without `Content-Length`. Exactly the limit is accepted |
 | IN-10 | Content type | A non-empty body needs `application/json` or a `+json` type, with UTF-8 or no charset; otherwise 415 `unsupported_media_type`. A missing header with a non-empty body is 415 |
@@ -1104,7 +1049,7 @@ Every criterion is written so that one automated test can decide it. All require
 | OA-1 | Valid document | The output for the example service passes the official 3.2 `schema-base` JSON Schema, and `openapi` is `3.2.1` |
 | OA-2 | Same registry | Every non-hidden route is in the document, and nothing else is |
 | OA-3 | Parameters and bodies | Path, query, and header fields become Parameter Objects. Body fields become the request body, without the other sources |
-| OA-4 | Components | A `Named` schema used three times appears once and is referenced three times |
+| OA-4 | Components | A schema with a `Meta` ID used three times appears once and is referenced three times |
 | OA-5 | Name collisions | Two different schemas with one name fail finalisation; identical ones do not |
 | OA-6 | Recursion | `Category` generates a self-`$ref` and generation terminates |
 | OA-7 | Unrepresentable rules | A refinement appears in `x-goflow-refinements` and in `Diagnostics()`. With `Strict: true`, finalisation fails |
@@ -1119,12 +1064,14 @@ Every criterion is written so that one automated test can decide it. All require
 | ID | Requirement | Acceptance criteria |
 |---|---|---|
 | SC-1 | Constraints | For every constraint in [Section 7.2](#72-capabilities): the boundary value passes and the adjacent invalid value fails with the listed code |
-| SC-2 | Unicode length | `String().Max(1)` accepts `"é"` and `"世"`, and rejects `"ab"` |
+| SC-2 | Unicode length | `String().Max(1)` accepts `"é"`, `"世"`, and `"😀"`, and rejects `"ab"` |
 | SC-3 | Binding | Each rule in [Section 7.3](#73-binding-rules) has one accepted and one rejected case |
 | SC-4 | Immutability | Deriving a schema with any method leaves the original's behaviour unchanged |
 | SC-5 | Definition errors | Each problem in [Section 7.9](#79-definition-errors) is returned by `Finalize`, and none panics |
-| SC-6 | Refinements | They are skipped when the type is wrong. `FieldError("endsAt", …)` yields a pointer ending in `/endsAt` |
+| SC-6 | Refinements | They are skipped when a part of the value has the wrong type. `Path("endsAt")` yields a path ending in `endsAt` |
 | SC-7 | Standalone use | `Compile[T]` works without a router |
+| SC-9 | Conformance with Zod | Every case in `z/testdata/zod.json`, generated with Zod 4.6.7, gives the same value or the same issues and messages |
+| SC-10 | Messages | The precedence is rule, schema, `WithMessages`, default text |
 | SC-8 | Robustness | A fuzz test with arbitrary bytes finds no panic, and every accepted input also decodes without error |
 | EXT-1 | External boundary | A fake `ExternalSchema` in core tests validates input and output, supplies OpenAPI, and has its limitations reported |
 
@@ -1146,35 +1093,26 @@ The remaining gap in A is covered by a one-line test that calls `Finalize`, whic
 
 ### 7.2 Capabilities
 
-| Schema | Constraints | Accepts | Issue codes |
-|---|---|---|---|
-| `String` | `Min`, `Max` (Unicode code points), `Pattern`, `Enum`, one format | JSON string | `too_short`, `too_long`, `pattern`, `enum`, `format` |
-| `Int` | `Min`, `Max`, `MultipleOf`, `Enum` | JSON number without fraction or exponent, in `int64` range | `too_small`, `too_big`, `multiple_of`, `enum`, `out_of_range` |
-| `Number` | `Min`, `Max`, `GreaterThan`, `LessThan` | JSON number representable as finite `float64` | `too_small`, `too_big`, `out_of_range` |
-| `Bool` | – | `true`, `false` | – |
-| `Array` | `Min`, `Max` item count | JSON array | `too_few_items`, `too_many_items` |
-| `Object` | fields, `AllowUnknown` | JSON object | `required`, `unknown_field` |
-| any | `Refine` | – | the refinement's name |
+Rules, issue codes, and default messages are those of Zod v4, and [SC-9](#610-schema-library) checks them against the real library. The differences are listed in [Section 20.4](#204-zod-alignment-and-delivery).
 
-A value of the wrong JSON type always yields `invalid_type`, and no further checks run on that value.
-
-**Formats**
-
-| Method | Rule | OpenAPI `format` |
+| Schema | Accepts | Issue codes |
 |---|---|---|
-| `Email` | The `input[type=email]` pattern from the HTML standard, at most 254 bytes | `email` |
-| `UUID` | 8-4-4-4-12 hexadecimal, any version, any case | `uuid` |
-| `URI` | Absolute URI with a scheme, accepted by `net/url.Parse` | `uri` |
-| `Date` | `YYYY-MM-DD`, valid calendar date | `date` |
-| `DateTime` | RFC 3339 with offset; must also parse with `time.RFC3339Nano` | `date-time` |
+| `String` and formats | JSON string | `too_small`, `too_big`, `invalid_format` |
+| `Int` | Whole numbers from -(2^53-1) to 2^53-1, which JavaScript represents exactly. `1.0` is a whole number | `too_small`, `too_big`, `not_multiple_of` |
+| `Int32`, `Int64` | Whole numbers in the range of the Go type | the same |
+| `Number` | Numbers that fit `float64` | the same |
+| `Bool` | `true`, `false` | – |
+| `Enum`, `Literal` | The listed values | `invalid_value` |
+| `Array` | JSON array | `too_small`, `too_big` |
+| `Object` | JSON object | `unrecognized_keys` |
+| `Record` | JSON object with arbitrary keys | `invalid_key`, `unrecognized_keys` |
+| `Any` | Any value | – |
+| any with `Refine` | – | `custom` |
 
-Email validation checks shape, not deliverability. A schema may have at most one format.
-
-**Strings are counted in code points**, which is what JSON Schema's `minLength` and `maxLength` mean.
-
-**`Int` rejects `1.0` and `1e3`.** JSON Schema calls `1.0` an integer; `encoding/json` refuses to decode it into a Go integer (verified). Goflow follows Go and records the difference in the documentation of `Int`.
-
-**`Pattern`** uses RE2 and is unanchored, as in JSON Schema.
+- A wrong JSON type, `null` where it is not allowed, and an absent required field are all `invalid_type`, as in Zod (`invalid_value` for enums). Message functions can test `Issue.Missing`.
+- Text length is counted in Unicode code points, as in Zod and JSON Schema.
+- An array that is longer than its maximum reports only its size.
+- `Regex` uses RE2 and is not anchored.
 
 ### 7.3 Binding rules
 
@@ -1183,22 +1121,24 @@ Binding runs once per (schema, Go type) pair during finalisation and reports eve
 | Schema | Allowed Go types |
 |---|---|
 | `String` | `string` and named string types; `[]byte` is not allowed |
-| `String().DateTime()` | also `time.Time` |
+| `ISODateTime`, `ISODateTimeOffset` | also `time.Time` |
 | `Int` | Signed and unsigned integers. If the type is narrower than `int64`, or unsigned, `Min` and `Max` must fit it, otherwise finalisation fails |
 | `Number` | `float64`; `float32` is not allowed because it changes values |
 | `Bool` | `bool` and named types |
 | `Array` | slices, and arrays when `Min == Max == len` |
 | `Object` | structs, `map[string]V` when all fields bind to `V` |
-| any | `any`, `json.RawMessage`; `*T` where `T` is allowed |
+| `Record` | `map[K]V` with a string key type |
+| `Enum` | a type that holds every listed value |
+| any | `any`, `json.RawMessage`; `*T` and `z.Opt[T]` where `T` is allowed |
 
 For structs:
 
 - Names follow the `encoding/json` rules, including embedded structs and `json:"-"`.
 - **Both directions must match exactly.** Every schema field needs a struct field, and every JSON-visible struct field needs a schema field. For output this catches a leaked field at startup; for input it catches a field that would always be zero. Use `json:"-"` for deliberate exceptions.
-- A nullable field must bind to a type that can be nil.
+- A nullable field must bind to a type that can be nil, or to `z.Opt`.
 - An optional field without a default may bind to a non-pointer type, and absence is then the zero value. Use a pointer when the difference matters.
-- On output, a required field must not be tagged `omitempty` or `omitzero`, because it could disappear.
-- Types with their own `MarshalJSON`, `UnmarshalJSON`, or text methods are opaque. They bind to any schema, with a `binding_opaque_type` diagnostic. `time.Time` is the exception above.
+- On output, a required field must not be tagged `omitempty` or `omitzero`, because it could disappear. This check belongs to step 6, since `Compile` does not know the direction.
+- Types with their own `MarshalJSON`, `UnmarshalJSON`, or text methods are opaque. They bind to any schema. If such a type refuses text that the schema accepted, that is a `custom` issue. `time.Time` is the exception above.
 
 ### 7.4 Optional, nullable, and default
 
@@ -1206,23 +1146,23 @@ Fields are required and non-null unless stated otherwise.
 
 | Declaration | Absent | `null` | OpenAPI |
 |---|---|---|---|
-| `String()` | `required` | `invalid_type` | in `required` |
+| `String()` | `invalid_type` | `invalid_type` | in `required` |
 | `.Optional()` | accepted | `invalid_type` | not in `required` |
-| `.Nullable()` | `required` | accepted as nil | in `required`, type includes `"null"` |
-| `.Optional().Nullable()` | accepted | accepted as nil | not in `required`, type includes `"null"` |
+| `.Nullable()` | `invalid_type` | accepted as nil | in `required`, type includes `"null"` |
+| `.Nullish()` | accepted | accepted as nil | not in `required`, type includes `"null"` |
 | `.Default(v)` | replaced by `v` | `invalid_type` | not in `required`, has `default` |
 
 - Defaults apply to **input only**. On output, a field with a default may be absent, and nothing is inserted.
-- A default must satisfy its own schema, including refinements. This is checked at finalisation.
+- A default must satisfy its own schema, including refinements. `Compile` checks this. Zod does not.
 - `Default` together with `Optional` is a definition error, because the default already covers absence.
 - An empty string is a present value, not a missing one.
-- With `.Optional().Nullable()`, a Go pointer cannot distinguish "absent" from "null". A tri-state type is a future enhancement; until then use `json.RawMessage`.
+- A Go pointer cannot distinguish "absent" from "null". `z.Opt[T]` can, which `PATCH` needs.
 
 ### 7.5 Input sources
 
 An input schema for an endpoint is an `Object` when any value comes from outside the body. Each **top-level** field has exactly one source, resolved per route at finalisation:
 
-1. An explicit `FromPath`, `FromQuery`, `FromHeader`, or `FromBody`.
+1. An explicit `FromPath`, `FromQuery`, `FromHeader`, or `FromBody` option of `.Input`. Sources are not part of the schema, because `z` does not know about HTTP.
 2. Otherwise, path, if the route has a parameter with that name.
 3. Otherwise, query for `GET`, `HEAD`, and `DELETE`; body for every other method.
 
@@ -1231,11 +1171,11 @@ Rules:
 - When an input schema is declared, every route parameter must be claimed by a field, and every path field must exist in the route. Without one, use `ctx.Param`.
 - A path field cannot be optional or have a default.
 - Path, query, and header fields must be scalars, or (query only) arrays of scalars. Repeated keys fill an array: `?tag=a&tag=b`.
-- A repeated key for a scalar field is a `duplicate_value` issue. The first value is not picked silently.
-- A body member whose name belongs to a path, query, or header field is an `unknown_field`. A client cannot use the body to override the path.
+- A repeated key for a scalar field is an `invalid_type` issue ("expected one value"). The first value is not picked silently.
+- A body member whose name belongs to a path, query, or header field is reported as `unrecognized_keys`. A client cannot use the body to override the path.
 - Text is converted by the schema kind: `Int` accepts `-?[0-9]+` without redundant leading zeros, `Bool` accepts only `true` and `false`, and `Number` uses JSON number syntax. Otherwise the issue is `invalid_type`.
 - `?name=` is an empty string for `String`, and `invalid_type` for other kinds.
-- When the route has at least one query-sourced field, or the default source is query, undeclared query keys are `unknown_field`. `AllowUnknown` on the root object relaxes this. For body methods without query fields, the query string is ignored.
+- When the route has at least one query-sourced field, or the default source is query, undeclared query keys are `unrecognized_keys`. `Loose` or `Strip` on the root object relaxes this. For body methods without query fields, the query string is ignored.
 - Undeclared headers are never an error.
 - A malformed query string, as reported by `url.ParseQuery`, is `malformed_query` (400).
 - Non-object root input schemas (for example an `Array`) are allowed only when the whole input is the body.
@@ -1249,7 +1189,7 @@ Rules:
 ```
 
 1. **Read** the body, bounded by the limit. Exceeding it is 413. Reading stops at the limit.
-2. **Walk** the tokens with `jsontext.Decoder` alongside the compiled schema, collecting issues. The walk writes a *canonical* document: only declared names, defaults inserted, and text sources converted to JSON values. Members accepted by `AllowUnknown` are dropped when the target is a struct, and kept when it is a map or `any`. When there are no text sources, defaults, or allowed-unknown objects, the original bytes are already canonical and no copy is made.
+2. **Walk** the tokens with `jsontext.Decoder` alongside the compiled schema, collecting issues. The walk writes a *canonical* document: only declared names, defaults inserted, and text sources converted to JSON values. Extra members of a `Loose` object are kept, but only a map or `any` receives them. It is always written to a pooled buffer, which measured cheaper than tracking whether a copy is needed.
 3. **Stop** if there are issues. The handler does not run.
 4. **Decode** the canonical bytes into a new `I`.
 5. **Refine** objects. A root refinement whose type is `I` reuses the decoded value; a nested one decodes its own slice of the canonical bytes.
@@ -1276,7 +1216,7 @@ A probe confirmed that all three can be set through standard-library options. Th
 
 A custom `Codec` replaces encoding and decoding, but not the validation walk. It must accept JSON.
 
-**Limits.** At most 100 issues are collected, then the walk stops. Nesting deeper than 128 levels is `malformed_json`. Issue order is document order, with missing fields reported in schema order after the object's members.
+**Limits.** At most 100 issues are collected, then the walk stops. Nesting deeper than 128 levels is `malformed_json`. Within an object, issues are in the order of the schema's fields, whatever the order of the input; then come unknown keys, then refinements. This is Zod's order.
 
 ### 7.7 Output validation
 
@@ -1293,16 +1233,16 @@ Validation runs on the encoded form rather than on the Go value. This way it cov
 
 ### 7.8 Refinements
 
-- They run only when the value has the right type and its own built-in constraints passed. Object refinements run only when the whole object is valid.
-- All refinements on a value run, and failures accumulate. `errors.Join` reports several from one function.
-- **The returned error text is sent to clients on input failures.** Document this prominently.
-- They take no context and must not perform I/O. Checks that need a database belong in the handler.
-- They must be safe for concurrent use. A panic in one is handled like any handler panic.
+- As in Zod, a rule that fails does not stop the following rules, so refinements also run when, for example, a minimum length was missed. They do not run if the value or any part of it has the wrong type, because it could not be decoded.
+- `Refine` returns a boolean and has one message. `SuperRefine` can report several issues with their own paths.
+- The message is sent to clients.
+- Refinements take no context and must not perform I/O. Checks that need a database belong in the handler.
+- They must be safe for concurrent use. A panic in one is not recovered by `z`; the router handles it like any handler panic.
 - They cannot be expressed in OpenAPI. See [Section 12.6](#126-constraints-that-cannot-be-represented).
 
 ### 7.9 Definition errors
 
-Builder methods never panic. Problems are stored in the schema and returned by `Finalize` or `Compile`, with the schema path. They include: `Min` greater than `Max`, a negative length, an invalid pattern, an empty or duplicate enum, a duplicate field name, two formats, an unknown name in `Pick` or `Omit`, `Pick` or `Omit` on an object with refinements, and a `Lazy` cycle that never reaches a named object.
+Builder methods never panic. Problems are stored in the schema and returned by `Compile`, all together and with the schema path. They include: a minimum above the maximum, a negative length, an invalid pattern, an empty or duplicate enum, a duplicate field name, a nil schema (such as a package variable that is not initialized yet), an unknown name in `Pick` or `Omit`, changing the fields of an object that has refinements, and a `Lazy` schema that never reaches another schema.
 
 ### 7.10 Concurrency
 
@@ -1316,7 +1256,7 @@ Schemas are immutable: every builder method returns a copy. Compiled validators 
 
 | | |
 |---|---|
-| **In the MVP** | The `External` boundary in the core, and its contract tests |
+| **In the MVP** | The `ExternalSchema` boundary in the core, and its contract tests |
 | **Not in the MVP** | The adapter itself. It is designed here and released separately |
 | **Proposed module** | `github.com/RajaARK99/goflow/adapters/zog`, own `go.mod` |
 | **Proposed package name** | `zogadapter` |
@@ -1345,7 +1285,12 @@ type ExternalSchema interface {
 }
 
 // ValidationFailed builds the error for a set of issues.
-func ValidationFailed(issues ...Issue) *Error
+func ValidationFailed(issues ...z.Issue) *Error
+
+// InputExternal and OutputExternal are used in place of Input and Output,
+// because z.Schema is implemented by the package z only.
+func (b ProcedureBuilder) InputExternal(s ExternalSchema, opts ...InputOption) ProcedureBuilder
+func (b ProcedureBuilder) OutputExternal(s ExternalSchema, opts ...OutputOption) ProcedureBuilder
 ```
 
 An external schema can only be the root of an input or output, not a field inside a Goflow object. Text sources are passed as JSON strings, because Goflow cannot see the field kinds; zog coerces them. Undeclared query keys are passed through for the external schema to judge. Duplicate names in the body are still rejected before the external schema runs.
@@ -1381,7 +1326,7 @@ var signupSchema = z.Struct(z.Shape{
 }).Strict()
 
 var signup = goflow.Procedure().
-	Input(zogadapter.Struct[SignupInput](signupSchema)).
+	InputExternal(zogadapter.Struct[SignupInput](signupSchema)).
 	Handler(func(ctx *goflow.Context, in SignupInput) (SignupOutput, error) {
 		return SignupOutput{Accepted: true}, nil
 	})
@@ -1402,14 +1347,14 @@ The adapter has one constructor for zog v0.24.0:
 ```go
 // Struct adapts a zog struct schema. T is the Go model: Bind checks it
 // against the handler type, and it supplies names and types for JSON Schema.
-func Struct[T any](s *z.StructSchema) goflow.Schema
+func Struct[T any](s *z.StructSchema) goflow.ExternalSchema
 ```
 
 zog's main branch splits this type into `StructSchema[T]` and `DynamicStructSchema`. When that is released, a new adapter version changes the parameter type and adds a second constructor.
 
 - **Validation is reused, not translated.** Input goes through zog's own `Parse`, output through `Validate`. Rules cannot drift from zog's behaviour.
 - **OpenAPI is translated** through `EXPERIMENTAL_TO_ZSS[T]` and zog's ZSS-to-JSON-Schema converter.
-- **Issues are mapped**: zog's path becomes a JSON Pointer, its code is prefixed (`zog.min`), and its message becomes `detail`.
+- **Issues are mapped**: zog's path is kept, its code is prefixed (`zog.min`), and its message becomes `message`.
 - `Validate` receives a pointer and can apply defaults to it. The adapter passes a copy, so the handler's value is not changed.
 
 ### 8.4 Unsupported and lossy mappings
@@ -1638,9 +1583,9 @@ Goflow uses RFC 9457 `application/problem+json`. It is a published standard, its
   "detail": "The request is not valid.",
   "code": "validation_failed",
   "errors": [
-    {"in": "body", "pointer": "#/name", "code": "too_short", "detail": "must have at least 2 characters", "params": {"min": 2}},
-    {"in": "body", "pointer": "#/nickname", "code": "unknown_field", "detail": "is not allowed"},
-    {"in": "body", "pointer": "#/email", "code": "required", "detail": "is required"}
+    {"in": "body", "code": "too_small", "path": ["name"], "message": "Name is too short", "origin": "string", "minimum": 2, "inclusive": true},
+    {"in": "body", "code": "invalid_type", "path": ["email"], "message": "Invalid input: expected string, received undefined", "expected": "string"},
+    {"in": "body", "code": "unrecognized_keys", "path": [], "message": "Unrecognized key: \"nickname\"", "keys": ["nickname"]}
   ]
 }
 ```
@@ -1657,7 +1602,7 @@ Goflow uses RFC 9457 `application/problem+json`. It is a published standard, its
 {"title": "Internal Server Error", "status": 500, "detail": "An internal error occurred.", "code": "internal"}
 ```
 
-For issues, `in` is `body`, `path`, `query`, or `header`. For non-body sources the pointer is `#/` plus the parameter name as the client sends it. Received values are never echoed, because they may be secrets.
+An issue has the form that Zod gives it, plus `in`, which is `body`, `path`, `query`, or `header`. For non-body sources the path is the parameter name as the client sends it. The framework adds `in` in step 5; `z` does not know it. Received values are never echoed, because they may be secrets.
 
 `title` comes from `http.StatusText`, which returns "Unprocessable Entity" for 422, although RFC 9110 renamed it "Unprocessable Content". Clients must use `code`.
 
@@ -1728,7 +1673,7 @@ The version is a constant in the generator. Moving to a later 3.x release is a m
 | `.Output(schema)` | Response at the success status |
 | No output schema | Response with a description and an empty media type schema; `missing_output_schema` diagnostic |
 | `None` output | 204 without content |
-| `Named` schema | `components.schemas` and `$ref` |
+| Schema with a `Meta` ID | `components.schemas` and `$ref` |
 
 `Accept`, `Content-Type`, and `Authorization` are not allowed as header fields: OpenAPI ignores header parameters with those names.
 
@@ -1736,24 +1681,28 @@ The version is a constant in the generator. Moving to a later 3.x release is a m
 
 | Goflow | JSON Schema 2020-12 |
 |---|---|
-| `String` `Min`/`Max`/`Pattern`/`Enum` | `minLength`/`maxLength`/`pattern`/`enum` |
-| `Int` | `type: integer`, `format: int64` |
+| `String` `Min`/`Max`/`Regex` | `minLength`/`maxLength`/`pattern`; several patterns become `allOf` |
+| `StartsWith`/`EndsWith`/`Includes` | `pattern` with the text escaped |
+| `Enum`, `Literal` | `enum`, `const` |
+| `Record` | `additionalProperties`, `propertyNames` |
+| `Int`, `Int64` | `type: integer`, `format: int64`; `Int` also has its limits |
+| `Int32` | `type: integer`, `format: int32` |
 | `Number` | `type: number`, `format: double` |
 | `Min`/`Max` on numbers | `minimum`/`maximum` |
-| `GreaterThan`/`LessThan` | `exclusiveMinimum`/`exclusiveMaximum` |
+| `Gt`/`Lt` | `exclusiveMinimum`/`exclusiveMaximum` |
 | `MultipleOf` | `multipleOf` |
 | `Array` `Min`/`Max` | `minItems`/`maxItems` |
 | Strict object | `additionalProperties: false` |
-| `AllowUnknown` | keyword omitted |
-| `Default`, `Describe`, `Example` | `default`, `description`, `examples` |
+| `Loose`, `Strip` | keyword omitted |
+| `Default`, `Meta` | `default`, `title`, `description`, `examples`, `deprecated` |
 
 ### 12.3 Names, references, and collisions
 
-- Only `Named` schemas become components. Others are inlined. Goflow does not invent names from Go types, because a refactoring would then change the public document.
-- `Optional`, `Nullable`, `Default`, `Describe`, and `Example` describe a **use** of a schema. Applied after `Named`, they do not change the component; they appear beside the `$ref`, which JSON Schema 2020-12 allows. So `RoleSchema.Default("member")` still refers to `Role`.
-- Adding a **constraint** after `Named` makes a different schema with the same name, which is a collision. Give it a new name.
+- Only schemas with a `Meta` ID become components. Others are inlined. Goflow does not invent names from Go types, because a refactoring would then change the public document.
+- `Optional`, `Nullable`, and `Default` describe a **use** of a schema. Applied after `Meta`, they do not change the component; they appear beside the `$ref`, which JSON Schema 2020-12 allows. So `RoleSchema.Default("member")` still refers to `Role`.
+- Adding a **rule** after `Meta` makes a different schema with the same name, which is a collision. Give it a new name.
 - Two structurally identical schemas may share a name. Two different ones are a finalisation error listing both routes.
-- `Extend`, `Pick`, and `Omit` clear the name.
+- `Extend`, `Pick`, `Omit`, and `Partial` clear the ID.
 - When a named input object also has path, query, or header fields, its body part gets the name plus `Body`.
 - `Problem` and `Issue` are reserved.
 - Names must match `^[a-zA-Z0-9._-]+$`, as OpenAPI requires.
@@ -1762,7 +1711,7 @@ The version is a constant in the generator. Moving to a later 3.x release is a m
 
 - Optional affects `required` only.
 - Nullable adds `"null"` to `type`. For an enum, `null` is also added to `enum`; otherwise null would be rejected. For a reference: `{"anyOf": [{"$ref": "…"}, {"type": "null"}]}`.
-- `Lazy` always emits a `$ref`, so its target must be named.
+- `Lazy` always emits a `$ref`, so its target must have an ID.
 
 ### 12.5 Operations, errors, and security
 
@@ -1777,11 +1726,11 @@ The version is a constant in the generator. Moving to a later 3.x release is a m
 
 | Rule | In the document | Diagnostic |
 |---|---|---|
-| `Refine` | `x-goflow-refinements: ["name"]` and a sentence in `description` | `unrepresentable_refinement` |
-| `Pattern` using RE2-only syntax (`(?i)`, `\A`, `\z`, `(?P<n>…)`, `\Q…\E`, `[[:alpha:]]`) | `x-goflow-pattern` instead of `pattern` | `unrepresentable_pattern` |
+| `Refine`, `SuperRefine` | `x-goflow-refinements` with the messages, or `true` where there is none | `unrepresentable_refinement` |
+| `Trim`, `ToLowerCase`, `ToUpperCase` | `x-goflow-transforms` | `transform` |
+| `Regex` using RE2-only syntax (`(?i)`, `\A`, `\z`, `(?P<n>…)`, `\Q…\E`, `[[:alpha:]]`) | `x-goflow-pattern` instead of `pattern` | `unrepresentable_pattern` |
 | Wildcard path values | `x-goflow-wildcard` | `wildcard_path` |
-| Refusal of `1.0` for `Int` | Nothing | None; documented exception |
-| Exact behaviour of `Email` and `URI` | `format`, which is an annotation | None; documented exception |
+| Exact behaviour of `Email`, `URL`, and the ISO formats | `format`, which is an annotation | None; documented exception |
 | External schema limitations | `x-goflow-limitations` | `external_limitation` |
 
 Diagnostics are available from `Diagnostics()` and logged once at finalisation. `Strict: true` turns them into errors, for teams that publish the document as a contract.
@@ -1825,8 +1774,7 @@ If generation fails, finalisation fails. A router never serves a broken document
         "properties": {
           "name": {
             "type": "string", "minLength": 2, "maxLength": 100,
-            "description": "Additional rule: not_blank.",
-            "x-goflow-refinements": ["not_blank"]
+            "x-goflow-transforms": ["trim"]
           },
           "email": {"type": "string", "format": "email"},
           "age": {"type": "integer", "format": "int64", "minimum": 18, "maximum": 150},
@@ -2068,17 +2016,17 @@ Each row is a required test. The last column gives the governing requirement.
 | No body, all fields optional or defaulted | Handler runs | IN-11 |
 | Whitespace-only body | 400 `malformed_json` | IN-2 |
 | `{"a":`, `{} x` | 400 `malformed_json` | IN-2 |
-| Body `null` or `[]` for an object schema | 422 `invalid_type`, pointer `#` | IN-5 |
-| Unknown root, nested, and array-element fields | 422 `unknown_field` with pointer | IN-3 |
-| `AGE` for `age` | 422 `unknown_field` and `required` | IN-4 |
-| Missing required field | 422 `required` | IN-5 |
+| Body `null` or `[]` for an object schema | 422 `invalid_type`, path `[]` | IN-5 |
+| Unknown root, nested, and array-element fields | 422 `unrecognized_keys` with path | IN-3 |
+| `AGE` for `age` | 422 `unrecognized_keys` and `invalid_type` | IN-4 |
+| Missing required field | 422 `invalid_type`, "received undefined" | IN-5 |
 | `"18"` for an `Int` body field | 422 `invalid_type`; bodies are not coerced | IN-5 |
 | `?limit=18` for an `Int` query field | Accepted as 18 | IN-7 |
-| `?limit=1&limit=2` for an `Int` | 422 `duplicate_value` | IN-7 |
-| `9223372036854775808` for `Int` | 422 `out_of_range` | SC-1 |
-| `1.0` for `Int` | 422 `invalid_type` | SC-1 |
+| `?limit=1&limit=2` for an `Int` | 422 `invalid_type` | IN-7 |
+| `9223372036854775808` for `Int64` | 422 `too_big` | SC-1 |
+| `1.0` for `Int` | Accepted as 1, as in Zod | SC-9 |
 | Optional field `null` | 422 `invalid_type` | IN-8 |
-| Nullable field absent | 422 `required` | IN-8 |
+| Nullable field absent | 422 `invalid_type` | IN-8 |
 | Default outside its own constraints | `Finalize` error | SC-5 |
 | Refinement on a value of the wrong type | Not called | SC-6 |
 | Limit exceeded, with chunked encoding | 413 | IN-9 |
@@ -2099,7 +2047,7 @@ Requiring a JSON content type also means a cross-site HTML form cannot reach a J
 | Handler wrote to `ctx.Writer()` and then returned a value | The first response stands. The value is not written. Reported as an error with `Committed` | ER-6 |
 | Value cannot be encoded, such as `NaN` | 500 `internal` | OUT-3 |
 | Extra JSON-visible struct field | `Finalize` error | SC-3 |
-| Extra key in a `map[string]any` output | 500, `unknown_field` in the hook | OUT-3 |
+| Extra key in a `map[string]any` output | 500, `unrecognized_keys` in the hook | OUT-3 |
 
 ### 15.5 Errors and OpenAPI
 
@@ -2136,7 +2084,7 @@ Requiring a JSON content type also means a cross-site HTML form cannot reach a J
                        │ groups → patterns → sources → bind → chains     │
                        └───┬──────────────┬───────────────┬──────────────┘
                            ▼              ▼               ▼
-                    internal/route  internal/validate  internal/openapi
+                    internal/route          z          internal/openapi
                       radix trees    compiled walkers    document bytes
                            └──────── immutable table ─────┘
                                          ▲ atomic load
@@ -2212,20 +2160,14 @@ goflow/
 ├── response.go               # response writer wrapper
 ├── errors.go                 # Error, Issue, resolution, envelope
 ├── codec.go                  # Codec and the standard profile
-├── schema.go                 # Schema, Field, sources, Validator
-├── schema_string.go          # one file per schema type
-├── schema_number.go
-├── schema_object.go
-├── schema_array.go
+├── z/                        # schema library, usable on its own
 ├── external.go               # ExternalSchema boundary
 ├── openapi.go                # OpenAPIConfig, endpoint
 ├── *_test.go                 # beside the code they test
 ├── example_test.go
 ├── internal/
 │   ├── route/                # pattern parser, tree, reference matcher for tests
-│   ├── schemadef/            # definition tree shared by the packages below
-│   ├── validate/             # compiler, token walker, formats
-│   ├── bind/                 # Go type checks
+│   ├── jsonx/                # JSON settings shared by goflow and z
 │   └── openapi/              # document model and generator
 ├── adapters/
 │   └── zog/                  # separate module; after the MVP
@@ -2236,8 +2178,8 @@ goflow/
     └── goflow-specification.md
 ```
 
-- The public API is one package, so users write one import. There is no `pkg/` directory; for a library it adds nothing.
-- Dependencies point one way: `goflow` → `validate`, `bind`, `openapi` → `schemadef`. `route` depends on nothing.
+- The framework is one package and the schema library another. `z` does not import `goflow`. There is no `pkg/` directory; for a library it adds nothing.
+- Dependencies point one way: `goflow` → `z`, `route`, `openapi`. `z` and `route` do not know about HTTP handlers.
 - Nested modules keep test and adapter dependencies out of the core `go.mod`. A `go.work` file for local development is not committed.
 - Nested modules are tagged with their path, for example `adapters/zog/v0.1.0`.
 
@@ -2371,7 +2313,7 @@ The owner approved every recommendation below on 2026-12-31. They now have the s
 
 ### 20.4 Zod alignment and delivery
 
-The owner asked for a schema library "exactly like Zod v4", with custom error messages, and approved the following on 2026-12-31. **These decisions override the schema API in Sections 5.6, 7, and 11.3 wherever they differ.** Those sections will be rewritten before step 4, once the remaining Zod questions are answered.
+The owner asked for a schema library "exactly like Zod v4", with custom error messages, and approved the following in two rounds on 2026-12-31. The library is implemented, and Sections 5 to 15 describe it.
 
 | Area | Decision |
 |---|---|
@@ -2381,6 +2323,13 @@ The owner asked for a schema library "exactly like Zod v4", with custom error me
 | Message precedence | Rule, then schema, then the application-wide setting, then the default text |
 | Package | `github.com/RajaARK99/goflow/z`, usable without the framework |
 | Object syntax | An ordered list: `z.Object(z.Field("name", z.String()))` |
+| First release | Text and formats, numbers, booleans, enums, literals, objects, arrays, records, optional, nullable, default, refinements, recursion. Unions, tuples, dates as values, and files come later |
+| Changing values | Only changes that keep the type: `Trim`, `ToLowerCase`, `ToUpperCase` |
+| Issue format | That of Zod plus `in` |
+| Absent or null | `z.Opt[T]` |
+| Conversion of text | Path, query, and header values are converted automatically; JSON bodies are strict; there is no `z.coerce` |
+| Languages | The message function of the application receives the request. Only English is built in |
+| `1.0` as an integer | Accepted |
 | Audience | A public library under MIT, starting at `v0.x`. The repository stays private until the first usable release |
 | Build order | Setup and router first, then the schema library |
 | Delivery | One branch and pull request per stage. CI runs on Linux only at first |
@@ -2393,10 +2342,22 @@ The owner asked for a schema library "exactly like Zod v4", with custom error me
 | `error` accepts text or a function in one parameter | Text parameter and `.Error(fn)` | Go has no type-checked equivalent |
 | `z.object` drops unknown keys | Rejects them | Confirmed decision |
 | Object shape is a map | Ordered fields | Go maps have no order |
+| `transform`, `pipe`, `coerce`, asynchronous refinements | Not available | They change types or need I/O |
+| A default is not checked | It must satisfy its schema | Mistakes appear at startup |
+| `z.int64()` is a BigInt | `Int64` reads a JSON number | JSON has one number type |
+| Email and other formats report their `pattern` | Only `Regex` does | The patterns are long and of no use to clients |
+| `z.url()` follows browsers and accepts `http:x` | `http` and `https` need a host; white space inside is refused | `net/url` is the parser that Go code will use |
+| Case changes follow JavaScript (`ß` becomes `SS`) | They follow Go (`ß` stays) | Standard library |
+| `treeifyError`, `formatError` | `Pretty` and `Flatten` only | Can be added |
+| All issues are reported | At most 100 | Protects the server |
 
-**Notes from implementing steps 0 to 3**
+**How the library was compared with Zod.** 228 cases generated with Zod 4.6.7 are part of the tests. A further 68,000 random values for 17 rules were compared once; the only differences were unusual URLs and special letters, as listed above.
 
-- `Error.Issues`, `WithCodec`, `Hidden`, and the `*Endpoint` route target are added together with the steps that need them.
+**First measurements.** For 1 KB of valid input, `Parse` took about twice as long as `encoding/json` alone and made one allocation more, on a laptop with noticeable variation. This is close to the goals of [Section 14.2](#142-initial-targets) but is not a benchmark report as Section 14.5 defines it.
+
+**Notes from implementation**
+
+- `goflow.Error.Issues`, `WithCodec`, `Hidden`, and the `*Endpoint` route target are added together with the steps that need them.
 - Encoded dot segments are also rejected behind an encoded slash (`/files/..%2Fx`), so a decoded wildcard value never contains one.
 - `/files/:id` and `/files/*rest` may coexist in the router, but both become `/files/{…}` in OpenAPI, which forbids that. Step 7 must report it.
 
@@ -2436,7 +2397,7 @@ The core tests use the standard library only.
 - [ ] `go vet`, `staticcheck`, `govulncheck`, and `go test -race ./...` pass on Linux, macOS, and Windows with the minimum and the latest Go version.
 - [ ] Each fuzz target runs for 10 minutes without a finding before a release.
 - [ ] `go list -m all` in the core module lists only the module itself.
-- [ ] Statement coverage is at least 90 % in `internal/route`, `internal/validate`, and `internal/bind`.
+- [ ] Statement coverage is at least 90 % in `internal/route` and `z`.
 - [ ] The example document passes OA-1 and renders in the pinned Scalar and Swagger UI versions (manual check).
 - [ ] The benchmark report includes every disclosure item of [Section 14.5](#145-methodology).
 - [ ] Every exported identifier has a doc comment.
