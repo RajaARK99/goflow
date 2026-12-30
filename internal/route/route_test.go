@@ -30,9 +30,13 @@ func build(t testing.TB, patterns ...string) *Tree[string] {
 }
 
 func find(tree *Tree[string], path string) (string, []string) {
-	v, vals := tree.Find(path, nil)
+	v, spans := tree.Find(path, nil)
 	if v == nil {
 		return "", nil
+	}
+	var vals []string
+	for _, s := range spans {
+		vals = append(vals, path[s.Start:s.End])
 	}
 	return *v, vals
 }
@@ -121,41 +125,46 @@ func TestInsertReportsDuplicateShape(t *testing.T) {
 	}
 }
 
-func TestNormalize(t *testing.T) {
-	tests := []struct {
-		raw, want string
-		ok        bool
-	}{
-		{"/users/1", "/users/1", true},
-		{"/", "/", true},
-		{"/%75sers/1", "/users/1", true},
-		{"/u/a%2Fb", "/u/a%2Fb", true},
-		{"/u/a%2fb", "/u/a%2Fb", true},
-		{"/u/100%25", "/u/100%25", true},
-		{"/u/%2570", "/u/%2570", true},
-		{"/caf%C3%A9", "/café", true},
-		{"/a.b/.hidden/..x", "/a.b/.hidden/..x", true},
-		{"/a/", "/a/", true},
-		{"//a", "", false},
-		{"/a//b", "", false},
-		{"/a//", "", false},
-		{"/a/./b", "", false},
-		{"/a/..", "", false},
-		{"/%2e%2e/b", "", false},
-		{"/f/..%2F..%2Fetc", "", false},
-		{"/f/a%2F..", "", false},
+// matchAll sends a request path to the pattern "/*all" and returns the decoded
+// value.
+func matchAll(t testing.TB, tree *Tree[string], raw string) (string, bool) {
+	t.Helper()
+	u, err := url.ParseRequestURI(raw)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		u, err := url.ParseRequestURI(tt.raw)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, ok := Normalize(u)
-		if ok != tt.ok || ok && got != tt.want {
-			t.Errorf("Normalize(%q) = %q, %v; want %q, %v", tt.raw, got, ok, tt.want, tt.ok)
+	path, escaped, ok := Normalize(u)
+	if !ok {
+		return "", false
+	}
+	found, vals := find(tree, path)
+	if found == "" {
+		return "", false
+	}
+	if escaped {
+		return Unescape(vals[0]), true
+	}
+	return vals[0], true
+}
+
+func TestSpellings(t *testing.T) {
+	tree := build(t, "/*all")
+	for raw, want := range map[string]string{
+		"/users/1": "users/1", "/%75sers/1": "users/1", "/u/a%2Fb": "u/a/b", "/u/a%2fb": "u/a/b", "/u/100%25": "u/100%", "/u/%2570": "u/%70",
+		"/u/100%25/a%2Fb": "u/100%/a/b", "/caf%C3%A9": "café", "/a.b/.hidden/..x": "a.b/.hidden/..x", "/a/": "a/", "/...": "...", "/a//": "", "/a/..x/": "a/..x/",
+		"/": "", "//a": "", "/a//b": "", "/%61//b": "", "/a/./b": "", "/a/..": "", "/a/../": "", "/%2e%2e/b": "", "/f/..%2F..%2Fetc": "", "/f/a%2F..": "", "/.": "",
+	} {
+		if got, ok := matchAll(t, tree, raw); got != want || ok != (want != "") {
+			t.Errorf("%s: %q, %v; want %q", raw, got, ok, want)
 		}
 	}
-	if _, ok := Normalize(&url.URL{Path: ""}); ok {
+	params := build(t, "/p/:x/y", "/p/:x")
+	for path, want := range map[string]string{"/p/a": "/p/:x", "/p/..": "", "/p/.": "", "/p/../y": "", "/p/...": "/p/:x", "/p//y": ""} {
+		if got, _ := find(params, path); got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
+	}
+	if _, _, ok := Normalize(&url.URL{Path: ""}); ok {
 		t.Error("empty path accepted")
 	}
 }
@@ -289,6 +298,7 @@ func FuzzTreeAgainstReference(f *testing.F) {
 }
 
 func FuzzNormalize(f *testing.F) {
+	tree := build(f, "/*all")
 	for _, s := range []string{"/a", "/a%2Fb", "/%2e%2e/x", "//", "/a%252e"} {
 		f.Add(s)
 	}
@@ -297,25 +307,25 @@ func FuzzNormalize(f *testing.F) {
 		if err != nil || !strings.HasPrefix(u.Path, "/") {
 			return
 		}
-		got, ok := Normalize(u)
-		if !ok {
-			return
-		}
-		// Decoding the result must give exactly what net/url decoded.
-		if d := Unescape(got); d != u.Path {
-			t.Fatalf("%q: normalized %q decodes to %q, want %q", raw, got, d, u.Path)
+		got, ok := matchAll(t, tree, raw)
+		// The rules, written down as simply as possible.
+		want := len(u.Path) > 1
+		segs := strings.Split(u.EscapedPath()[1:], "/")
+		for i, s := range segs {
+			want = want && (s != "" || i == len(segs)-1)
 		}
 		for s := range strings.SplitSeq(u.Path, "/") {
-			if s == "." || s == ".." {
-				t.Fatalf("%q: dot segment accepted", raw)
-			}
+			want = want && s != "." && s != ".."
+		}
+		if ok != want || ok && got != u.Path[1:] {
+			t.Fatalf("%q: %q, %v; want %q, %v", raw, got, ok, u.Path[1:], want)
 		}
 	})
 }
 
 func TestFindDoesNotAllocate(t *testing.T) {
 	tree := build(t, "/users/:id/posts/:post", "/users/me")
-	buf := make([]string, 0, 8)
+	buf := make([]Span, 0, 8)
 	if n := testing.AllocsPerRun(100, func() { tree.Find("/users/1/posts/2", buf) }); n != 0 {
 		t.Errorf("Find allocates %v times", n)
 	}

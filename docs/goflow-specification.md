@@ -1182,7 +1182,7 @@ Rules:
 ```
 
 1. **Read** the body, bounded by the limit. Exceeding it is 413. Reading stops at the limit.
-2. **Walk** the tokens with `jsontext.Decoder` alongside the compiled schema, collecting issues. The walk writes a *canonical* document: only declared names, defaults inserted, and text sources converted to JSON values. Extra members of a `Loose` object are kept, but only a map or `any` receives them. It is always written to a pooled buffer, which measured cheaper than tracking whether a copy is needed.
+2. **Walk** the text alongside the compiled schema, collecting issues. The walk writes a *canonical* document: only declared names, defaults inserted, and text sources converted to JSON values. Extra members of a `Loose` object are kept, but only a map or `any` receives them. It is always written to a pooled buffer, which measured cheaper than tracking whether a copy is needed.
 3. **Stop** if there are issues. The handler does not run.
 4. **Decode** the canonical bytes into a new `I`.
 5. **Refine** objects. A root refinement whose type is `I` reuses the decoded value; a nested one decodes its own slice of the canonical bytes.
@@ -1903,21 +1903,20 @@ The document describes the whole API surface. It is not served unless `Path` is 
 - Issues are allocated only when validation fails.
 - Query strings are parsed on first use.
 
-### 14.2 Initial targets
+### 14.2 Targets
 
-Allocation targets are stable across machines and suit CI. Time targets are **ratios measured in the same run**, since absolute numbers depend on hardware.
+Allocation targets are stable across machines and suit CI. Time targets are mostly **ratios measured in the same run**, since absolute numbers depend on hardware. The owner approved these values on 2026-12-31, after the first measurements; [Section 14.6](#146-first-results) has the original ones.
 
 | Benchmark | Initial target |
 |---|---|
-| Static route, 1 and 500 routes | ≤ 1 alloc/op; ≤ 1.5× bunrouter `ns/op` |
-| One parameter; five parameters | ≤ 1 alloc/op; ≤ 1.5× bunrouter |
-| Same routes against `ServeMux` | ≤ 1.0× `ServeMux` |
+| Static route, 1 and 500 routes; one and five parameters | ≤ 1 alloc/op; at most 250 ns more than bunrouter |
+| Same routes against `ServeMux` | ≤ 1.25× `ServeMux` |
 | Each extra native middleware | 0 allocs/op |
 | `WrapHTTP` middleware | ≤ 4 allocs/op per layer |
 | Valid 1 KB input: validate and decode | ≤ 2.0× `json.Unmarshal` alone; ≤ 3 extra allocs/op |
-| Valid 1 KB output with `.Output` | ≤ 1.75× the same endpoint without it; ≤ 1 extra alloc/op |
+| Valid 1 KB output with `.Output` | ≤ 2.75× the same endpoint without it; ≤ 1 extra alloc/op |
 | Endpoint without `.Output` | Within noise of an equivalent raw handler using `ctx.JSON` |
-| End to end, 1 KB in and out, both schemas | ≤ 1.25× a hand-written `net/http` handler with `encoding/json`, in loopback p50 latency |
+| End to end, 1 KB in and out, both schemas | Against a hand-written `net/http` handler with `encoding/json` over loopback: ≤ 1.25× the median latency with one connection, and ≥ 80% of the throughput with 64 and 256 |
 
 If a target is missed, first check it against the correctness rules in this document. The rule wins, and the target is renegotiated with data.
 
@@ -1927,7 +1926,7 @@ If a target is missed, first check it against the correctness rules in this docu
 |---|---|
 | Minimal `http.HandlerFunc` | Lower bound for framework overhead |
 | `http.ServeMux` | Static and parameterised routing |
-| bunrouter v1.0.23 | Routing and middleware |
+| bunrouter v1.0.23, chi v5.5.0 | Routing and middleware |
 | Fiber v3.8.0 | End to end over loopback TCP |
 
 Fiber runs on fasthttp, not `net/http`. An in-process comparison through `httptest` would measure an adapter. Compare it only over real connections with the same load generator, and state that the result includes the HTTP server. Fiber parameters are not safe to keep by default; publish results for its default mode and with `Immutable` enabled.
@@ -1972,14 +1971,16 @@ Measured on 2026-12-31 on a laptop, in a Linux container. The full report, with 
 
 **Checked against the design, as Section 14.2 asks.** The routing target cannot be met without pooling the `Context`, which Section 10.3 rejects: the smallest possible request takes about 130 ns, a large part of it for allocation, and 22 ns in bunrouter, which allocates nothing. The output target conflicts with checking exactly what is sent, since reading JSON takes longer than writing it.
 
-**Proposal, not yet approved by the owner:**
+The owner then approved the values that are now in Section 14.2:
 
-| Target | Proposed new value |
-|---|---|
-| Routing against bunrouter | At most 250 ns more per request, instead of a ratio |
-| Routing against `ServeMux` | At most 1.25× |
-| Checked output | At most 2.75× |
-| End to end | At most 1.25× the median latency with one connection, and at least 80% of the throughput under load |
+| Target | Original | Now |
+|---|---|---|
+| Routing against bunrouter | At most 1.5× | At most 250 ns more |
+| Routing against `ServeMux` | At most 1.0× | At most 1.25× |
+| Checked output | At most 1.75× | At most 2.75× |
+| End to end | At most 1.25× the median latency | The same with one connection; at least 80% of the throughput under load |
+
+After the JSON scanner and the direct matching of paths, a second run met all of them, and also the original target against `ServeMux`: 0.61× to 0.97× `ServeMux`, 75 to 151 ns more than bunrouter, 1.48× `json.Unmarshal` for input, and 1.9× for checked output. Requests over real connections were not measured again, because that part of the run was too unsteady.
 
 **CI.** Allocation targets are enforced with `testing.AllocsPerRun`. Time is reported but does not fail the build, because shared runners are too noisy.
 
@@ -2371,7 +2372,7 @@ The owner asked for a schema library "exactly like Zod v4", with custom error me
 
 **How the library was compared with Zod.** 228 cases generated with Zod 4.6.7 are part of the tests. A further 68,000 random values for 17 rules were compared once; the only differences were unusual URLs and special letters, as listed above.
 
-**First measurements.** For 1 KB of valid input, `Parse` took about twice as long as `encoding/json` alone and made one allocation more, on a laptop with noticeable variation. This is close to the goals of [Section 14.2](#142-initial-targets) but is not a benchmark report as Section 14.5 defines it.
+**First measurements.** For 1 KB of valid input, `Parse` took about twice as long as `encoding/json` alone and made one allocation more, on a laptop with noticeable variation. This is close to the goals of [Section 14.2](#142-targets) but is not a benchmark report as Section 14.5 defines it.
 
 **Notes from implementation**
 
@@ -2381,6 +2382,7 @@ The owner asked for a schema library "exactly like Zod v4", with custom error me
 - The conformance module found an endless loop for recursive schemas that are used twice; it is fixed and covered by a test in `z`.
 - Fields from outside the body reach `z` as text fields (`z.WithTextFields`), which knows nothing about HTTP. A form or a command line could use the same mechanism.
 - Undeclared query keys are reported after undeclared body keys, with `"in": "query"`.
+- `z` reads JSON with its own scanner, because `jsontext.Decoder` took a large part of the time. A test and a fuzz test require that it accepts and refuses exactly the same text as `jsontext`. Values that no schema looks into are still checked by `jsontext`.
 - Encoded dot segments are also rejected behind an encoded slash (`/files/..%2Fx`), so a decoded wildcard value never contains one.
 - `/files/:id` and `/files/*rest` may coexist in the router, but both become `/files/{…}` in OpenAPI, which forbids that. `Finalize` reports it when OpenAPI is configured and neither route is hidden.
 

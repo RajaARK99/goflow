@@ -29,7 +29,7 @@ const addr = "127.0.0.1:18090"
 
 func main() {
 	server := flag.String("server", "", "path of the server binary")
-	kinds := flag.String("kinds", "goflow,nethttp,bunrouter,fiber,fiber-immutable", "contestants")
+	kinds := flag.String("kinds", "goflow,goflow-input,nethttp,chi,bunrouter,fiber,fiber-immutable", "contestants")
 	conns := flag.String("conns", "1,64,256", "numbers of connections")
 	rounds := flag.Int("rounds", 5, "rounds; the contestants alternate within a round")
 	warm := flag.Duration("warm", 2*time.Second, "warm-up of each run")

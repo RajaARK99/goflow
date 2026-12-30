@@ -67,8 +67,7 @@ func (w *walker) release() {
 	if cap(w.out) > maxPooledBuffer {
 		return
 	}
-	w.src = bytes.Buffer{}
-	w.dec.Reset(&w.src)
+	w.src = scanner{}
 	clear(w.path[:cap(w.path)])
 	w.out, w.path, w.name, w.seen = w.out[:0], w.path[:0], w.name[:0], w.seen[:0]
 	w.issues, w.aborted, w.output, w.quiet, w.root, w.rootRaw, w.messages = nil, 0, false, false, nil, nil, nil

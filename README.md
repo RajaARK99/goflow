@@ -116,7 +116,7 @@ createUser := goflow.Procedure().
 
 ## Performance
 
-On a laptop, checking and decoding 1 KB of JSON took 1.75 times as long as `json.Unmarshal` alone, and Goflow served 3 to 15% fewer requests per second than a plain `net/http` handler written by hand that does fewer checks. bunrouter and Fiber are faster. [benchmarks/README.md](benchmarks/README.md) has all results, including the targets that were missed.
+On a laptop, checking and decoding 1 KB of JSON took about 1.5 times as long as `json.Unmarshal` alone. Routing was as fast as `http.ServeMux` or faster, and 1.8 to 3.5 times as fast as chi; bunrouter was faster than Goflow. [benchmarks/README.md](benchmarks/README.md) has all results and their limits.
 
 ## Development
 

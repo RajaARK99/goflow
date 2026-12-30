@@ -10,6 +10,7 @@ import (
 
 	"github.com/RajaARK99/goflow"
 	"github.com/RajaARK99/goflow/benchmarks/internal/payload"
+	"github.com/go-chi/chi/v5"
 	"github.com/gofiber/fiber/v3"
 	"github.com/uptrace/bunrouter"
 )
@@ -57,6 +58,25 @@ func NetHTTP() http.Handler {
 func Bunrouter() http.Handler {
 	r := bunrouter.New().Compat()
 	r.CompatGroup.POST("/orders", ByHand)
+	return r
+}
+
+// Chi serves ByHand with chi.
+func Chi() http.Handler {
+	r := chi.NewRouter()
+	r.Post("/orders", ByHand)
+	return r
+}
+
+// GoflowInput is Goflow without the check of the output, which the others do
+// not make either.
+func GoflowInput() http.Handler {
+	r := goflow.New(goflow.WithMaxBodyBytes(maxBody))
+	r.POST("/orders", goflow.Procedure().Input(payload.Schema).
+		Handler(func(_ *goflow.Context, in payload.Order) (payload.Order, error) { return in, nil }))
+	if err := r.Finalize(); err != nil {
+		log.Fatal(err)
+	}
 	return r
 }
 

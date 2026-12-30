@@ -120,6 +120,7 @@ func BenchmarkRequest(b *testing.B) {
 	for _, s := range sizes {
 		data := payload.JSON(payload.New(s.n))
 		b.Run(s.name+"/how=goflow", func(b *testing.B) { post(b, Goflow(), data, 200) })
+		b.Run(s.name+"/how=goflow-input", func(b *testing.B) { post(b, GoflowInput(), data, 200) })
 		b.Run(s.name+"/how=by-hand", func(b *testing.B) { post(b, http.HandlerFunc(ByHand), data, 200) })
 	}
 }

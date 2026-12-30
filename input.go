@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/RajaARK99/goflow/internal/route"
 	"github.com/RajaARK99/goflow/z"
 )
 
@@ -144,7 +143,7 @@ func (t *requestText) Text(i int) []string {
 	f := &t.plan.fields[i]
 	switch f.In {
 	case inPath:
-		t.one[0] = route.Unescape(t.c.params[t.plan.params[i]])
+		t.one[0] = t.c.param(t.plan.params[i])
 		return t.one[:]
 	case inQuery:
 		return t.query[f.Key]
@@ -224,7 +223,7 @@ func inputReader[I any](b ProcedureBuilder, method string, params []string) (fun
 		}
 
 		opts := make([]z.ParseOption, 0, 2)
-		if plan.object {
+		if len(plan.fields) > 0 || plan.query {
 			opts = append(opts, z.WithText(&requestText{c: c, plan: plan, query: query}))
 		}
 		if m := c.router.cfg.messages; m != nil {
@@ -254,6 +253,9 @@ func (c *Context) jsonBody() ([]byte, error) {
 	}
 	// Requiring the type also keeps HTML forms of other sites from reaching a
 	// procedure without a CORS preflight.
+	if c.Header("Content-Type") == "application/json" { // nearly always
+		return data, nil
+	}
 	mt, params, err := mime.ParseMediaType(c.Header("Content-Type"))
 	charset := params["charset"]
 	if err != nil || mt != "application/json" && !(strings.HasPrefix(mt, "application/") && strings.HasSuffix(mt, "+json")) ||

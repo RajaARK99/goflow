@@ -88,20 +88,25 @@ func commonPrefix(a, b string) int {
 	return n
 }
 
-// Find returns the best match for a path produced by Normalize, or nil. The
-// parameter values are appended to vals.
-func (t *Tree[T]) Find(path string, vals []string) (*T, []string) {
-	return t.root.find(path, vals)
+// Span is the place of a parameter value in the path. It is smaller than a
+// string and, unlike one, costs the garbage collector nothing.
+type Span struct{ Start, End int32 }
+
+// Find returns the best match for a path from Normalize, or nil. The parameter
+// places are appended to vals. No parameter matches an empty or dot segment.
+func (t *Tree[T]) Find(path string, vals []Span) (*T, []Span) {
+	return t.root.find(path, len(path), vals)
 }
 
-func (n *node[T]) find(path string, vals []string) (*T, []string) {
+// find matches path, which is the end of a path of total bytes.
+func (n *node[T]) find(path string, total int, vals []Span) (*T, []Span) {
 	if path == "" {
 		return n.value, vals
 	}
 	if i := strings.IndexByte(n.index, path[0]); i >= 0 {
 		c := n.children[i]
 		if strings.HasPrefix(path, c.prefix) {
-			if v, out := c.find(path[len(c.prefix):], vals); v != nil {
+			if v, out := c.find(path[len(c.prefix):], total, vals); v != nil {
 				return v, out
 			}
 		}
@@ -111,14 +116,31 @@ func (n *node[T]) find(path string, vals []string) (*T, []string) {
 		if end < 0 {
 			end = len(path)
 		}
-		if end > 0 {
-			if v, out := n.param.find(path[end:], append(vals, path[:end])); v != nil {
+		if end > 0 && !isDots(path[:end]) {
+			if v, out := n.param.find(path[end:], total, append(vals, Span{int32(total - len(path)), int32(total - len(path) + end)})); v != nil {
 				return v, out
 			}
 		}
 	}
-	if n.wildcard != nil {
-		return n.wildcard, append(vals, path)
+	if n.wildcard != nil && cleanRest(path) {
+		return n.wildcard, append(vals, Span{int32(total - len(path)), int32(total)})
 	}
 	return nil, vals
+}
+
+func isDots(seg string) bool { return seg == "." || seg == ".." }
+
+// cleanRest reports whether a wildcard may match rest: it must not have
+// empty segments, except after a final slash, or dot segments.
+func cleanRest(rest string) bool {
+	for {
+		seg, after, more := strings.Cut(rest, "/")
+		if seg == "" || isDots(seg) {
+			return false
+		}
+		if !more || after == "" {
+			return true
+		}
+		rest = after
+	}
 }
