@@ -19,6 +19,7 @@ type config struct {
 	handleError  func(*Context, *Error)
 	hook         func(*Context, ErrorEvent)
 	messages     func(*Context, z.Issue) string
+	openAPI      *OpenAPIConfig
 	registerErrs []error
 }
 
