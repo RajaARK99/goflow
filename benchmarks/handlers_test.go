@@ -16,7 +16,7 @@ func TestContestantsAgree(t *testing.T) {
 	bad := bytes.Replace(good, []byte(`"count":1,`), []byte(`"count":0,`), 1)
 	extra := append([]byte(`{"zz":1,`), good[1:]...)
 	send := map[string]func(*http.Request) (int, []byte){}
-	for name, h := range map[string]http.Handler{"goflow": Goflow(), "nethttp": NetHTTP(), "bunrouter": Bunrouter()} {
+	for name, h := range map[string]http.Handler{"goflow": Goflow(), "nethttp": NetHTTP(), "bunrouter": Bunrouter(), "chi": Chi(), "goflow-input": GoflowInput()} {
 		send[name] = func(r *http.Request) (int, []byte) {
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/RajaARK99/goflow"
+	"github.com/go-chi/chi/v5"
 	"github.com/uptrace/bunrouter"
 )
 
@@ -57,17 +58,24 @@ var contestants = []struct {
 		}
 		return r
 	}},
+	{"chi", func(patterns []string) http.Handler {
+		r := chi.NewRouter()
+		for _, p := range patterns {
+			names := paramNames(p)
+			r.Get(braces(p), func(w http.ResponseWriter, req *http.Request) {
+				for _, n := range names {
+					sink = chi.URLParam(req, n)
+				}
+				w.WriteHeader(200)
+			})
+		}
+		return r
+	}},
 	{"servemux", func(patterns []string) http.Handler {
 		m := http.NewServeMux()
 		for _, p := range patterns {
 			names := paramNames(p)
-			segs := strings.Split(p, "/")
-			for i, s := range segs {
-				if strings.HasPrefix(s, ":") {
-					segs[i] = "{" + s[1:] + "}"
-				}
-			}
-			m.HandleFunc("GET "+strings.Join(segs, "/"), func(w http.ResponseWriter, req *http.Request) {
+			m.HandleFunc("GET "+braces(p), func(w http.ResponseWriter, req *http.Request) {
 				for _, n := range names {
 					sink = req.PathValue(n)
 				}
@@ -76,6 +84,17 @@ var contestants = []struct {
 		}
 		return m
 	}},
+}
+
+// braces turns ":name" into "{name}".
+func braces(pattern string) string {
+	segs := strings.Split(pattern, "/")
+	for i, s := range segs {
+		if strings.HasPrefix(s, ":") {
+			segs[i] = "{" + s[1:] + "}"
+		}
+	}
+	return strings.Join(segs, "/")
 }
 
 func paramNames(pattern string) (names []string) {
@@ -166,6 +185,16 @@ func BenchmarkMiddleware(b *testing.B) {
 			}
 			r := bunrouter.New(bunrouter.Use(g...))
 			r.GET("/", func(w http.ResponseWriter, _ bunrouter.Request) error { w.WriteHeader(200); return nil })
+			serve(b, r, "/")
+		})
+		b.Run(fmt.Sprintf("native-%d/router=chi", depth), func(b *testing.B) {
+			r := chi.NewRouter()
+			for range depth {
+				r.Use(func(next http.Handler) http.Handler {
+					return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++; next.ServeHTTP(w, r) })
+				})
+			}
+			r.Get("/", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) })
 			serve(b, r, "/")
 		})
 	}
