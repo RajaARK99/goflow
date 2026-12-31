@@ -12,13 +12,12 @@ type Signup struct {
 	Confirm  string `json:"confirm"`
 }
 
-var SignupSchema = z.Object(
-	z.Field("name", z.String("Name must be text").Min(2, "Name is too short")),
-	z.Field("password", z.String().Min(8).Error(func(iss z.Issue) string {
+var SignupSchema = z.For(func(s *Signup, r *z.Rules) {
+	r.String(&s.Name, "Name must be text").Min(2, "Name is too short")
+	r.String(&s.Password).Min(8).Error(func(iss z.Issue) string {
 		return fmt.Sprintf("Use at least %v characters", iss.Minimum)
-	})),
-	z.Field("confirm", z.String()),
-).Refine(func(s Signup) bool { return s.Password == s.Confirm }, "Passwords do not match").Path("confirm")
+	})
+}).Refine(func(s Signup) bool { return s.Password == s.Confirm }, "Passwords do not match").Path("confirm")
 
 func main() {
 	signups, err := z.Compile[Signup](SignupSchema)

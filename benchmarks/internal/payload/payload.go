@@ -43,6 +43,18 @@ var Schema = z.Object(
 	)).Min(1)),
 )
 
+// StructSchema is Schema, made from the structs.
+var StructSchema = z.For(func(o *Order, r *z.Rules) {
+	r.String(&o.Customer).Min(2).Max(100)
+	r.Field(&o.Email, z.Email())
+	r.String(&o.Note).Max(500)
+	r.Field(&o.Items, z.Array(z.For(func(i *Item, r *z.Rules) {
+		r.String(&i.SKU).Min(3).Max(20)
+		r.Int(&i.Count).Min(1).Max(1000)
+		r.Number(&i.Price).Min(0)
+	})).Min(1))
+})
+
 var email = regexp.MustCompile(`^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$`)
 
 // Check applies the rules of Schema by hand, as an application without a

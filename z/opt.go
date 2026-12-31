@@ -51,3 +51,11 @@ func (o *Opt[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 type optional interface{ valueType() reflect.Type }
 
 func (o *Opt[T]) valueType() reflect.Type { return reflect.TypeFor[T]() }
+
+// optionalValue returns T if t is Opt[T].
+func optionalValue(t reflect.Type) (reflect.Type, bool) {
+	if o, ok := reflect.New(t).Interface().(optional); ok {
+		return o.valueType(), true
+	}
+	return nil, false
+}

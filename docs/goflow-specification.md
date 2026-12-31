@@ -432,6 +432,7 @@ func (k *Key[T]) Get(c *Context) (v T, ok bool)
 | Text rules | `Min`, `Max`, `Length`, `Nonempty`, `Regex`, `StartsWith`, `EndsWith`, `Includes`, `Trim`, `ToLowerCase`, `ToUpperCase` |
 | Numbers | `Int`, `Int32`, `Int64`, `Number` with `Min`, `Max`, `Gt`, `Lt`, `Positive`, `Negative`, `Nonnegative`, `Nonpositive`, `MultipleOf` |
 | Other values | `Bool`, `Enum`, `Literal`, `Any` |
+| From a struct | `For` with `Rules.String`, `Int`, `Number`, `Bool`, and `Field` |
 | Containers | `Object`, `Array`, `Record`, `Lazy` |
 | Objects | `Strip`, `Loose`, `Strict`, `Extend`, `Pick`, `Omit`, `Partial` |
 | All schemas | `Optional`, `Nullable`, `Nullish`, `Error`, `Describe`, `Meta` |
@@ -457,13 +458,12 @@ type Signup struct {
 	Confirm  string `json:"confirm"`
 }
 
-var SignupSchema = z.Object(
-	z.Field("name", z.String("Name must be text").Min(2, "Name is too short")),
-	z.Field("password", z.String().Min(8).Error(func(iss z.Issue) string {
+var SignupSchema = z.For(func(s *Signup, r *z.Rules) {
+	r.String(&s.Name, "Name must be text").Min(2, "Name is too short")
+	r.String(&s.Password).Min(8).Error(func(iss z.Issue) string {
 		return fmt.Sprintf("Use at least %v characters", iss.Minimum)
-	})),
-	z.Field("confirm", z.String()),
-).Refine(func(s Signup) bool { return s.Password == s.Confirm }, "Passwords do not match").Path("confirm")
+	})
+}).Refine(func(s Signup) bool { return s.Password == s.Confirm }, "Passwords do not match").Path("confirm")
 
 func main() {
 	signups, err := z.Compile[Signup](SignupSchema)
@@ -589,29 +589,27 @@ type User struct {
 var (
 	RoleSchema = z.Enum([]Role{"admin", "member"}).Meta(z.Meta{ID: "Role"})
 
-	CreateUserSchema = z.Object(
-		z.Field("name", z.String().Trim().Min(2).Max(100)),
-		z.Field("email", z.Email("Enter a valid email address")),
-		z.Field("age", z.Int().Min(18).Max(150).Optional()),
-		z.Field("role", RoleSchema.Default("member")),
-	).Meta(z.Meta{ID: "CreateUser"})
+	CreateUserSchema = z.For(func(u *CreateUserInput, r *z.Rules) {
+		r.String(&u.Name).Trim().Min(2).Max(100)
+		r.Field(&u.Email, z.Email("Enter a valid email address"))
+		r.Int(&u.Age).Min(18).Max(150)
+		r.Field(&u.Role, RoleSchema.Default("member"))
+	}).Meta(z.Meta{ID: "CreateUser"})
 
 	// id comes from the path because the route declares :id. expand comes
 	// from the query because the method is GET. traceId is assigned to a
 	// header where the schema is used.
-	GetUserSchema = z.Object(
-		z.Field("id", z.Int().Min(1)),
-		z.Field("expand", z.Bool().Default(false)),
-		z.Field("traceId", z.String().Default("")),
-	)
+	GetUserSchema = z.For(func(in *GetUserInput, r *z.Rules) {
+		r.Int(&in.ID).Min(1)
+		r.Bool(&in.Expand).Default(false)
+		r.String(&in.TraceID).Default("")
+	})
 
-	UserSchema = z.Object(
-		z.Field("id", z.Int()),
-		z.Field("name", z.String()),
-		z.Field("email", z.Email()),
-		z.Field("age", z.Int().Optional()),
-		z.Field("role", RoleSchema),
-	).Meta(z.Meta{ID: "User"})
+	// The other fields need no line: their types say enough.
+	UserSchema = z.For(func(u *User, r *z.Rules) {
+		r.Field(&u.Email, z.Email())
+		r.Field(&u.Role, RoleSchema)
+	}).Meta(z.Meta{ID: "User"})
 )
 ```
 
@@ -1065,6 +1063,9 @@ Every criterion is written so that one automated test can decide it. All require
 | SC-9 | Conformance with Zod | Every case in `z/testdata/zod.json`, generated with Zod 4.6.7, gives the same value or the same issues and messages |
 | SC-10 | Messages | The precedence is rule, schema, `WithMessages`, default text |
 | SC-8 | Robustness | A fuzz test with arbitrary bytes finds no panic, and every accepted input also decodes without error |
+| SC-11 | Schemas from structs: types | For every row of the type table in [Section 7.11](#711-schemas-from-structs), `For` and the equivalent `Object` give the same JSON Schema, values, and issues; for ranges without a constructor, both limits hold |
+| SC-12 | Schemas from structs: equality | The same schema written with `For` and with `Object` gives the same values, issues, messages, HTTP responses, and OpenAPI document |
+| SC-13 | Schemas from structs: mistakes | Each mistake in [Section 7.11](#711-schemas-from-structs) is found by the compiler or reported by `Compile` |
 | EXT-1 | External boundary | A fake `ExternalSchema` in core tests validates input and output, supplies OpenAPI, and has its limitations reported |
 
 ---
@@ -1076,10 +1077,11 @@ Every criterion is written so that one automated test can decide it. All require
 |---|---|---|---|---|
 | **A. Schema values + typed handler (recommended)** | Handler types at compile time; schema/struct agreement at startup | One schema value, one struct; matches the requested style | Reflection once per binding | None |
 | B. Generic schema wrapper, `Object[User](…)` | Also ties schema to one type at compile time, but field names and kinds are still strings checked at startup | Type repeated at every nesting level; one schema cannot serve two types | Same as A | None |
+| **E. Rules on a struct, `z.For` (added for 0.1.0)** | Field names and basic kinds at compile time; the rest at startup | Only fields with rules are written twice | Same as A | None |
 | C. Struct tags | Field names cannot drift | Rules in strings; poor for refinements, reuse, and differing input/output rules | Parse once | None |
 | D. Code generation (as the generated shapes on zog's main branch) | Best: field names and types checked by the compiler | Generated files to commit and refresh | Lowest potential | Generator to build, version, and support |
 
-**Recommendation: A.** The extra guarantee of B is small, because the errors developers actually make (a misspelled field, a wrong kind) still surface only at startup. D is the only option that moves those to compile time; its cost is not justified for the MVP, and it can be added later without changing the API, since a generator would emit the same schema values.
+**A came first, and E was added on top of it.** E produces the values of A, so both are supported; [Section 7.11](#711-schemas-from-structs) describes it. The extra guarantee of B is small, because the errors developers actually make (a misspelled field, a wrong kind) still surface only at startup. D and, for field names and basic kinds, E move those to compile time. The cost of D is not justified for the MVP, and it can be added later without changing the API, since a generator would emit the same schema values.
 
 The remaining gap in A is covered by a one-line test that calls `Finalize`, which every project should have.
 
@@ -1129,7 +1131,7 @@ For structs:
 - **Both directions must match exactly.** Every schema field needs a struct field, and every JSON-visible struct field needs a schema field. For output this catches a leaked field at startup; for input it catches a field that would always be zero. Use `json:"-"` for deliberate exceptions.
 - A nullable field must bind to a type that can be nil, or to `z.Opt`.
 - An optional field without a default may bind to a non-pointer type, and absence is then the zero value. Use a pointer when the difference matters.
-- On output, a required field must not be tagged `omitempty` or `omitzero`, because it could disappear. `z.ForOutput` turns this check on.
+- On output, a required field must not be tagged `omitempty` or `omitzero`, because it could disappear. An optional field that is a pointer or `z.Opt` needs one of them unless it is nullable, because Go writes a missing value as `null` otherwise. `z.ForOutput` turns these checks on.
 - Types with their own `MarshalJSON`, `UnmarshalJSON`, or text methods are opaque. They bind to any schema. If such a type refuses text that the schema accepted, that is a `custom` issue. `time.Time` is the exception above.
 
 ### 7.4 Optional, nullable, and default
@@ -1240,6 +1242,65 @@ Builder methods never panic. Problems are stored in the schema and returned by `
 ### 7.10 Concurrency
 
 Schemas are immutable: every builder method returns a copy. Compiled validators are read-only and safe for concurrent use. Compilation is cached per (schema, type, direction) for the lifetime of the router.
+
+### 7.11 Schemas from structs
+
+`z.For` reads the fields of a struct, so that only rules have to be written:
+
+```go
+var CreateUserSchema = z.For(func(u *CreateUser, r *z.Rules) {
+	r.String(&u.Name).Min(2, "Name is too short")
+	r.Int(&u.Age).Min(18, "You must be 18 or older")
+	r.Field(&u.Email, z.Email("Enter a valid email address"))
+	r.Field(&u.Address, AddressSchema)
+})
+
+var AddressSchema = z.For[Address]() // no rules beyond the types
+```
+
+The result is an ordinary `*z.ObjectSchema` with the fields in the order of the struct. All methods of objects work, and procedures, OpenAPI, and `Compile` do not distinguish it from one made with `Object`.
+
+| Go type | Schema without a rule |
+|---|---|
+| `string` and types based on it | `String()` |
+| `bool`, `float64` | `Bool()`, `Number()` |
+| `int`, `int64` | `Int()` |
+| `int8` to `int32`, `uint8` to `uint32` | whole number in the range of the type |
+| `uint`, `uint64` | whole number from 0 to the largest safe integer |
+| `time.Time` | `ISODateTimeOffset()` |
+| `[]E`, `map[string]E` | `Array` or `Record` of the schema of `E` |
+| `any`, `jsontext.Value` | `Any()` |
+| a struct, or a list or map of structs | error: give it a schema with `r.Field` |
+| a list or map of pointers or `z.Opt` | error, because the type does not say whether `null` is allowed inside: give it a schema with `r.Field` |
+| anything else, such as `float32`, `[]byte`, or a type with its own JSON form | error: give it a schema with `r.Field`, or change the type if no schema fits it |
+
+Names come from the `json` tag. Fields tagged `json:"-"` and unexported fields are skipped. Embedded structs are flattened as `encoding/json` does.
+
+| Field | May be missing | May be null |
+|---|---|---|
+| `T` | no | no |
+| `*T` or `z.Opt[T]` | yes | no |
+| `*T` or `z.Opt[T]` with `.Nullable()` | yes | yes |
+| any of these with `.Default(v)` | yes, `v` is used | as above |
+
+A field that must be present but may be null needs `Extend` with a `z.Field`.
+
+**Decisions**
+
+- A nested struct needs a line. Otherwise its types would be checked, but the rules of a schema that exists for it would silently not apply.
+- Only the four basic kinds have methods of their own. Formats, enums, and containers use `r.Field` with the existing constructors.
+- An optional type of one's own, such as `*Role`, also uses `r.Field`, because a type constraint cannot describe it.
+- `For` calls the function once with an empty struct and recognises fields by their address, with reflection and without `unsafe`. Rules for an embedded struct can therefore be shared as a function: `baseRules(&u.Base, r)`.
+
+**Mistakes**
+
+| Mistake | Found by |
+|---|---|
+| Misspelled field, or `r.Int` on text | Compiler |
+| A pointer that is not a field of this struct | `Compile` |
+| Two sets of rules for a field | `Compile` |
+| A chain that continues from an earlier step, which would lose the rules after it | `Compile` |
+| A schema that does not fit the type of the field | `Compile` |
 
 ---
 
@@ -2267,7 +2328,7 @@ Steps 1, 2, and 4 are independent and can proceed in parallel. Step 3 alone is a
 | WebSockets | Bidirectional traffic | `ResponseController` hijack | Separate module | Low | No; `FromHTTP` works |
 | Webhooks | Outgoing event documentation | OpenAPI `webhooks` | Generator only | Low | No |
 | More schema adapters | Choice | `ExternalSchema` | Separate modules | Low | Yes: `ExternalSchema` |
-| Alternative schema front ends | Tags or generated code | Schema values | Additive; produces the same values | Low | No |
+| More schema front ends | Tags or generated code | Schema values | Additive; produces the same values | Low | No |
 | Dynamic registration | Plugins, multi-tenancy | Immutable table | Build a new table and swap the pointer; OpenAPI regenerates | Low | Yes, incidentally: atomic publication |
 
 ---
@@ -2335,7 +2396,7 @@ The owner asked for a schema library "exactly like Zod v4", with custom error me
 | Custom messages | Text goes directly into each rule: `z.String("Name must be text").Min(2, "Name is too short")`. `.Error(fn)` takes a function that receives the issue |
 | Message precedence | Rule, then schema, then the application-wide setting, then the default text |
 | Package | `github.com/RajaARK99/goflow/z`, usable without the framework |
-| Object syntax | An ordered list: `z.Object(z.Field("name", z.String()))` |
+| Object syntax | An ordered list: `z.Object(z.Field("name", z.String()))`. Before 0.1.0 the owner also approved `z.For`, which reads the fields from the struct |
 | First release | Text and formats, numbers, booleans, enums, literals, objects, arrays, records, optional, nullable, default, refinements, recursion. Unions, tuples, dates as values, and files come later |
 | Changing values | Only changes that keep the type: `Trim`, `ToLowerCase`, `ToUpperCase` |
 | Issue format | That of Zod plus `in` |
@@ -2444,6 +2505,7 @@ Checked for the release 0.1.0:
 | SC-7 | All tests in `z` |
 | SC-8 | `FuzzParse`, `FuzzText`, `FuzzSyntax` |
 | SC-10 | `TestMessagePrecedence` |
+| SC-13 | `TestSC13_ForMistakes`; the compiler errors in `TestPR3_MistakesDoNotCompile` |
 
 ---
 

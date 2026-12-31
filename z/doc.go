@@ -13,6 +13,15 @@
 //	...
 //	user, err := users.Parse(body)
 //
+// [For] takes the fields from the Go type, so that only rules have to be
+// written:
+//
+//	var User = z.For(func(u *CreateUser, r *z.Rules) {
+//		r.String(&u.Name, "Name must be text").Min(2, "Name is too short")
+//		r.Field(&u.Email, z.Email())
+//		r.Int(&u.Age).Min(18)
+//	})
+//
 // Schemas are immutable: every method returns a changed copy. Methods never
 // panic on a mistake such as an invalid pattern; Compile reports it.
 //
