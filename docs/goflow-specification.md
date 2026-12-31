@@ -2407,7 +2407,7 @@ The core tests use the standard library only.
 
 ### 21.3 Definition of done for the MVP
 
-Checked for the release 0.1.0-rc.1:
+Checked for the release 0.1.0:
 
 - [x] Every criterion in [Section 6](#6-functional-requirements-and-acceptance-criteria) has a test whose name contains its ID or that is listed in [Section 21.4](#214-tests-with-other-names).
 - [x] The rows in [Section 15](#15-edge-cases) have tests; those without one of their own were added in `TestEdgeCases`.
