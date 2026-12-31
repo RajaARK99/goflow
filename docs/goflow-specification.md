@@ -2024,6 +2024,8 @@ The owner then approved the values that are now in Section 14.2:
 
 The last run, with all features of 0.1.0-rc.1 in the code, met all of them: 67 to 119 ns more than bunrouter, 0.58× to 0.96× `ServeMux`, 1.31× `json.Unmarshal` for input, 1.93× for checked output, and over real connections 0.99× the median latency and 94% to 106% of the throughput of a handler written by hand.
 
+With the direct path of [Section 7.6](#76-decoding-pipeline-and-json-profile), input takes 0.50× `json.Unmarshal`, and checked output 0.64× unchecked output. The target for allocations is met with new texts (1 more), but not in the benchmark (20 more), because `encoding/json` remembers the short texts that the benchmark repeats.
+
 **CI.** Allocation targets are enforced with `testing.AllocsPerRun`. Time is reported but does not fail the build, because shared runners are too noisy.
 
 ---
