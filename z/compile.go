@@ -45,6 +45,10 @@ func (n *compiled) isOptional() bool {
 	return n.optional || n.kind == kindLazy && n.target().optional
 }
 
+func (n *compiled) acceptsNull() bool {
+	return n.nullable || n.kind == kindAny || n.kind == kindLazy && n.target().acceptsNull()
+}
+
 type compiler struct {
 	memo map[*node]*compiled
 	errs []error

@@ -91,7 +91,7 @@ func TestPR1_BuilderIsImmutable(t *testing.T) {
 }
 
 func TestPR3_MistakesDoNotCompile(t *testing.T) {
-	for dir, want := range map[string]string{"output": "string", "target": "string", "input": "Nmae"} {
+	for dir, want := range map[string]string{"output": "string", "target": "string", "input": "Nmae", "rules": "string", "rulename": "Nmae"} {
 		b, err := exec.Command("go", "vet", "./testdata/compilefail/"+dir).CombinedOutput()
 		if err == nil || !strings.Contains(string(b), want) || !strings.Contains(string(b), "main.go") {
 			t.Errorf("%s: %v\n%s", dir, err, b)
@@ -447,6 +447,71 @@ func TestMalformedQueryAfterMiddlewareReadIt(t *testing.T) {
 		Handler(func(_ *goflow.Context, v in) (string, error) { return v.A, nil }))
 	wantProblem(t, do(r, "GET", "/?a=1&b=%zz"), 400, "malformed_query")
 	wantBody(t, do(r, "GET", "/?a=1"), 200, `"1"`)
+}
+
+// A schema made from a struct behaves like one written by hand.
+func TestSC12_ForInProcedures(t *testing.T) {
+	type in struct {
+		ID    int64    `json:"id"`
+		Tags  []string `json:"tags"`
+		Trace *string  `json:"trace"`
+		Name  string   `json:"name"`
+		Age   *int     `json:"age"`
+	}
+	type out struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+		Age  *int   `json:"age,omitzero"`
+	}
+	router := func(input, output z.Schema) *goflow.Router {
+		r := newRouter(apiConfig())
+		r.PUT("/users/:id", goflow.Procedure().
+			Input(input, goflow.FromQuery("tags"), goflow.FromHeader("trace", "X-Trace")).
+			Output(output).
+			Handler(func(_ *goflow.Context, v in) (out, error) { return out{v.ID, v.Name, v.Age}, nil }))
+		if err := r.Finalize(); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	fromStruct := router(
+		z.For(func(v *in, r *z.Rules) {
+			r.Int(&v.ID).Min(1)
+			r.String(&v.Trace).Min(3, "Trace is too short")
+			r.String(&v.Name).Min(2, "Name is too short")
+		}).Meta(z.Meta{ID: "In"}),
+		z.For(func(v *out, r *z.Rules) { r.String(&v.Name).Max(3) }).Meta(z.Meta{ID: "Out"}))
+	byHand := router(
+		z.Object(
+			z.Field("id", z.Int().Min(1)),
+			z.Field("tags", z.Array(z.String())),
+			z.Field("trace", z.String().Min(3, "Trace is too short").Optional()),
+			z.Field("name", z.String().Min(2, "Name is too short")),
+			z.Field("age", z.Int().Optional()),
+		).Meta(z.Meta{ID: "In"}),
+		z.Object(z.Field("id", z.Int()), z.Field("name", z.String().Max(3)), z.Field("age", z.Int().Optional())).Meta(z.Meta{ID: "Out"}))
+
+	a, errA := fromStruct.OpenAPI()
+	b, errB := byHand.OpenAPI()
+	if errA != nil || errB != nil || string(a) != string(b) {
+		t.Errorf("documents differ: %v, %v\n%s\n%s", errA, errB, a, b)
+	}
+	for _, tt := range []struct {
+		target, body, trace string
+		status              int
+	}{
+		{"/users/1?tags=a&tags=b", `{"name":"Ada","age":3}`, "abc", 200},
+		{"/users/1?tags=a", `{"name":"Ada"}`, "abc", 200},
+		{"/users/0", `{"name":"A","age":null,"id":2}`, "x", 422},
+		{"/users/x?tags=a&zz=1", `{}`, "abc", 422},
+		{"/users/1?tags=a", `{"name":"Grace"}`, "abc", 500}, // the output is refused
+	} {
+		x := send(fromStruct, "PUT", tt.target, tt.body, "X-Trace", tt.trace)
+		y := send(byHand, "PUT", tt.target, tt.body, "X-Trace", tt.trace)
+		if x.Code != tt.status || x.Code != y.Code || x.Body.String() != y.Body.String() {
+			t.Errorf("%s %s: %d %s, by hand %d %s", tt.target, tt.body, x.Code, x.Body, y.Code, y.Body)
+		}
+	}
 }
 
 func ExampleProcedure() {

@@ -27,6 +27,10 @@ func BenchmarkInput(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
+	fromStruct, err := z.Compile[payload.Order](payload.StructSchema)
+	if err != nil {
+		b.Fatal(err)
+	}
 	for _, s := range sizes {
 		data := payload.JSON(payload.New(s.n))
 		run := func(how string, f func() error) {
@@ -44,6 +48,7 @@ func BenchmarkInput(b *testing.B) {
 		run("unmarshal", func() error { var o payload.Order; return json.Unmarshal(data, &o) })
 		run("by-hand", func() error { _, err := payload.Decode(data); return err })
 		run("goflow", func() error { _, err := v.Parse(data); return err })
+		run("goflow-for", func() error { _, err := fromStruct.Parse(data); return err })
 	}
 
 	valid := string(payload.JSON(payload.New(1 << 10)))

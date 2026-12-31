@@ -11,6 +11,7 @@ The first release. It needs Go 1.27 or later.
 - **Router** on `net/http`: `:name` parameters and `*name` wildcards, groups, and middleware for routers, groups, routes, and procedures. The order of registration does not matter. `Finalize` reports all mistakes at once, with their location.
 - **Procedures** with typed input and output. Input is collected from the path, query, headers, and JSON body. Output is checked if a schema is declared.
 - **Schema library `z`**, modelled on Zod v4, with its rules, error codes, and messages. Custom messages can be set per rule, per schema, and per request. It works without the framework.
+- **Schemas from structs**: `z.For` takes the fields from a Go struct, so that only rules have to be written.
 - **OpenAPI 3.2.1** documents, generated from the routes and schemas.
 - **Errors** in the form of RFC 9457, with stable codes. Unknown errors and panics are logged and answered with a generic 500.
 - **Adapters** for `net/http` handlers and middleware, and for schemas of other libraries. The module `adapters/zog` connects [zog](https://github.com/Oudwins/zog) 0.24.

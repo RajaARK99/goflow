@@ -51,10 +51,10 @@ type GetUser struct {
 }
 
 getUser := goflow.Procedure().
-	Input(z.Object(
-		z.Field("id", z.Int().Min(1)),            // from the path, because the route has :id
-		z.Field("expand", z.Bool().Default(false)), // from the query, because it is a GET
-	)).
+	Input(z.For(func(in *GetUser, r *z.Rules) {
+		r.Int(&in.ID).Min(1)              // from the path, because the route has :id
+		r.Bool(&in.Expand).Default(false) // from the query, because it is a GET
+	})).
 	Output(UserSchema). // optional; checked before anything is sent
 	Handler(func(ctx *goflow.Context, in GetUser) (User, error) {
 		return store.User(ctx.Context(), in.ID)
@@ -76,18 +76,24 @@ The package `goflow/z` follows [Zod v4](https://zod.dev): the same rules, error 
 type CreateUser struct {
 	Name  string `json:"name"`
 	Email string `json:"email"`
-	Age   *int   `json:"age"`
+	Age   *int   `json:"age"` // a pointer: may be missing
+	City  string `json:"city"`
 }
 
-var CreateUserSchema = z.Object(
-	z.Field("name", z.String("Name must be text").Min(2, "Name is too short")),
-	z.Field("email", z.Email("Enter a valid email address")),
-	z.Field("age", z.Int().Min(18).Optional()),
-)
+var CreateUserSchema = z.For(func(u *CreateUser, r *z.Rules) {
+	r.String(&u.Name, "Name must be text").Min(2, "Name is too short")
+	r.Field(&u.Email, z.Email("Enter a valid email address"))
+	r.Int(&u.Age).Min(18)
+	// City needs no line: it is required text because of its type.
+})
 
 users, err := z.Compile[CreateUser](CreateUserSchema) // once, at startup
 user, err := users.Parse(body)
 ```
+
+- `r.Field` gives a field any schema: a format, an enum, a list, or another struct. A nested struct always needs one, so that its rules are not forgotten.
+- The compiler finds misspelled fields. Other mistakes are reported by `Compile`, or by `Finalize` for procedures.
+- `z.Object(z.Field("name", z.String()), ...)` builds the same schema without a struct.
 
 Unknown keys are rejected, unlike `z.object`; `Strip` and `Loose` change that. The package documentation lists all differences from Zod.
 

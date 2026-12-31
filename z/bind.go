@@ -57,15 +57,7 @@ func (b *binder) bind(n *compiled, t reflect.Type, path string) {
 	if n.nullable && !canBeNil(t) {
 		b.fail(path, "null cannot be stored in %v; use a pointer or z.Opt", t)
 	}
-	for {
-		if o, ok := reflect.New(t).Interface().(optional); ok {
-			t = o.valueType()
-		} else if t.Kind() == reflect.Pointer {
-			t = t.Elem()
-		} else {
-			break
-		}
-	}
+	t, _ = indirect(t)
 	if t.Kind() == reflect.Interface && t.NumMethod() == 0 || t == rawType {
 		return
 	}
@@ -77,7 +69,7 @@ func (b *binder) bind(n *compiled, t reflect.Type, path string) {
 		}
 		return
 	}
-	if slices.ContainsFunc(customTypes, reflect.PointerTo(t).Implements) {
+	if hasOwnForm(t) {
 		return
 	}
 
@@ -144,7 +136,7 @@ func join(path, name string) string {
 }
 
 func canBeNil(t reflect.Type) bool {
-	if _, ok := reflect.New(t).Interface().(optional); ok {
+	if _, ok := optionalValue(t); ok {
 		return true
 	}
 	switch t.Kind() {
@@ -221,12 +213,8 @@ func (b *binder) bindStruct(n *compiled, t reflect.Type, path string) {
 			continue
 		}
 		delete(fields, f.name)
-		if b.output && !f.node.isOptional() && f.node.fallback == nil {
-			for _, opt := range strings.Split(sf.Tag.Get("json"), ",")[1:] {
-				if opt == "omitempty" || opt == "omitzero" {
-					b.fail(join(path, f.name), "field %s of %v can be left out because of %s, but the schema requires it", sf.Name, t, opt)
-				}
-			}
+		if b.output {
+			b.absence(f, sf, t, join(path, f.name))
 		}
 		b.bind(f.node, sf.Type, join(path, f.name))
 	}
@@ -235,16 +223,41 @@ func (b *binder) bindStruct(n *compiled, t reflect.Type, path string) {
 	}
 }
 
-// jsonFields lists the members that encoding/json sees in a struct.
+// absence checks that a struct field is left out only if the schema allows it,
+// and that a missing optional value is left out instead of encoded as null.
+func (b *binder) absence(f compiledField, sf reflect.StructField, t reflect.Type, path string) {
+	omit := ""
+	for _, opt := range strings.Split(sf.Tag.Get("json"), ",")[1:] {
+		if opt == "omitempty" || opt == "omitzero" {
+			omit = opt
+		}
+	}
+	required := !f.node.isOptional() && f.node.fallback == nil
+	if omit != "" && required {
+		b.fail(path, "field %s of %v can be left out because of %s, but the schema requires it", sf.Name, t, omit)
+	}
+	_, canBeAbsent := indirect(sf.Type)
+	if omit == "" && canBeAbsent && f.node.isOptional() && !f.node.acceptsNull() {
+		b.fail(path, "field %s of %v is null in JSON when it has no value, but the schema does not accept null; add omitzero to the json tag or Nullable to the schema", sf.Name, t)
+	}
+}
+
+// jsonFields lists the members that encoding/json sees in a struct. The Index
+// of a field starts at t, also if the field is in an embedded struct.
 func jsonFields(t reflect.Type) (map[string]reflect.StructField, error) {
 	out := map[string]reflect.StructField{}
-	level := []reflect.Type{t}
+	type embedded struct {
+		t     reflect.Type
+		index []int
+	}
+	level := []embedded{{t, nil}}
 	visited := map[reflect.Type]bool{t: true}
 	for len(level) > 0 {
-		var next []reflect.Type
+		var next []embedded
 		found := map[string]reflect.StructField{}
-		for _, t := range level {
-			for sf := range t.Fields() {
+		for _, e := range level {
+			for sf := range e.t.Fields() {
+				sf.Index = append(slices.Clip(e.index), sf.Index...)
 				tag := sf.Tag.Get("json")
 				if tag == "-" {
 					continue
@@ -258,7 +271,7 @@ func jsonFields(t reflect.Type) (map[string]reflect.StructField, error) {
 					if ft.Kind() == reflect.Struct {
 						if !visited[ft] {
 							visited[ft] = true
-							next = append(next, ft)
+							next = append(next, embedded{ft, sf.Index})
 						}
 						continue
 					}

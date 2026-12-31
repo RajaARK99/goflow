@@ -28,27 +28,25 @@ type User struct {
 var (
 	RoleSchema = z.Enum([]Role{"admin", "member"}).Meta(z.Meta{ID: "Role"})
 
-	CreateUserSchema = z.Object(
-		z.Field("name", z.String().Trim().Min(2).Max(100)),
-		z.Field("email", z.Email("Enter a valid email address")),
-		z.Field("age", z.Int().Min(18).Max(150).Optional()),
-		z.Field("role", RoleSchema.Default("member")),
-	).Meta(z.Meta{ID: "CreateUser"})
+	CreateUserSchema = z.For(func(u *CreateUserInput, r *z.Rules) {
+		r.String(&u.Name).Trim().Min(2).Max(100)
+		r.Field(&u.Email, z.Email("Enter a valid email address"))
+		r.Int(&u.Age).Min(18).Max(150)
+		r.Field(&u.Role, RoleSchema.Default("member"))
+	}).Meta(z.Meta{ID: "CreateUser"})
 
 	// id comes from the path because the route declares :id. expand comes
 	// from the query because the method is GET. traceId is assigned to a
 	// header where the schema is used.
-	GetUserSchema = z.Object(
-		z.Field("id", z.Int().Min(1)),
-		z.Field("expand", z.Bool().Default(false)),
-		z.Field("traceId", z.String().Default("")),
-	)
+	GetUserSchema = z.For(func(in *GetUserInput, r *z.Rules) {
+		r.Int(&in.ID).Min(1)
+		r.Bool(&in.Expand).Default(false)
+		r.String(&in.TraceID).Default("")
+	})
 
-	UserSchema = z.Object(
-		z.Field("id", z.Int()),
-		z.Field("name", z.String()),
-		z.Field("email", z.Email()),
-		z.Field("age", z.Int().Optional()),
-		z.Field("role", RoleSchema),
-	).Meta(z.Meta{ID: "User"})
+	// The other fields need no line: their types say enough.
+	UserSchema = z.For(func(u *User, r *z.Rules) {
+		r.Field(&u.Email, z.Email())
+		r.Field(&u.Role, RoleSchema)
+	}).Meta(z.Meta{ID: "User"})
 )
