@@ -261,3 +261,19 @@ func interop(api *goflow.Router, existingHandler http.Handler) http.Handler {
 	mux.Handle("/v1/", http.StripPrefix("/v1", api)) // a router is an http.Handler
 	return mux
 }
+
+func ownServer(api *goflow.Router) error {
+	if err := api.Finalize(); err != nil {
+		return err
+	}
+	server := &http.Server{
+		Addr:              ":8443",
+		Handler:           api,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+	}
+	return server.ListenAndServeTLS("cert.pem", "key.pem")
+}
+
+var _ = ownServer

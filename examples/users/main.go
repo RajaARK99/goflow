@@ -1,18 +1,15 @@
 package main
 
 import (
-	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"os"
-	"os/signal"
 	"time"
 
 	"github.com/RajaARK99/goflow"
 )
 
-func newAPI(store Store, logger *slog.Logger) (*goflow.Router, error) {
+func newAPI(store Store, logger *slog.Logger) *goflow.Router {
 	api := goflow.New(
 		goflow.WithLogger(logger),
 		goflow.WithOpenAPI(goflow.OpenAPIConfig{
@@ -34,12 +31,7 @@ func newAPI(store Store, logger *slog.Logger) (*goflow.Router, error) {
 	users.GET("/:id", getUser(store))
 	users.POST("/", createUser(store), goflow.MaxBodyBytes(64<<10))
 	users.DELETE("/:id", deleteUser(store))
-
-	// Conflicts and schema/type mismatches surface here, before listening.
-	if err := api.Finalize(); err != nil {
-		return nil, err
-	}
-	return api, nil
+	return api
 }
 
 func accessLog(logger *slog.Logger) goflow.Middleware {
@@ -57,35 +49,9 @@ func accessLog(logger *slog.Logger) goflow.Middleware {
 	}
 }
 
-func run(ctx context.Context, store Store) error {
-	api, err := newAPI(store, slog.Default())
-	if err != nil {
-		return err
-	}
-	srv := &http.Server{
-		Addr:              ":8080",
-		Handler:           api,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
-	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(shutdown)
-	}()
-	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
-}
-
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	if err := run(ctx, newMemoryStore()); err != nil {
+	// Conflicts and schema/type mismatches surface here, before listening.
+	if err := newAPI(newMemoryStore(), slog.Default()).Run(":8080"); err != nil {
 		slog.Error("server stopped", "error", err)
 		os.Exit(1)
 	}
