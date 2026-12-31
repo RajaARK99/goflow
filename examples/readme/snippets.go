@@ -1,0 +1,263 @@
+// Package readme has the parts of the README that are not complete programs,
+// so that they are compiled and tested. README_test compares the two.
+package readme
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/RajaARK99/goflow"
+	"github.com/RajaARK99/goflow/z"
+)
+
+func hello(ctx *goflow.Context) error {
+	return ctx.JSON(http.StatusOK, map[string]string{"id": ctx.Param("id")})
+}
+
+func routes(api *goflow.Router) {
+	api.GET("/health", hello)
+	api.GET("/users/:id", hello)   // ctx.Param("id")
+	api.GET("/files/*path", hello) // ctx.Param("path"), the rest of the path
+	api.POST("/users", hello, goflow.MaxBodyBytes(64<<10))
+	api.Handle("PURGE", "/cache", hello, goflow.Hidden()) // not in the OpenAPI document
+}
+
+type User struct {
+	ID   string
+	Role string
+}
+
+var currentUser = goflow.NewKey[User]("user")
+
+var ErrUnauthorized = goflow.NewError(http.StatusUnauthorized, "unauthorized", "Please sign in")
+
+func verify(token string) (User, bool) { return User{ID: "1", Role: "admin"}, token == "secret" }
+
+func requireUser(next goflow.HandlerFunc) goflow.HandlerFunc {
+	return func(ctx *goflow.Context) error {
+		token := strings.TrimPrefix(ctx.Header("Authorization"), "Bearer ")
+		user, ok := verify(token)
+		if !ok {
+			return ErrUnauthorized // the handler does not run
+		}
+		currentUser.Set(ctx, user)
+		return next(ctx)
+	}
+}
+
+func groups(api *goflow.Router, logRequests goflow.Middleware) {
+	api.Use(logRequests) // every request
+
+	admin := api.Group("/admin", requireUser) // every route of the group
+	admin.GET("/me", func(ctx *goflow.Context) error {
+		user, _ := currentUser.Get(ctx)
+		return ctx.JSON(http.StatusOK, user)
+	})
+}
+
+func logRequests(logger *slog.Logger) goflow.Middleware {
+	return func(next goflow.HandlerFunc) goflow.HandlerFunc {
+		return func(ctx *goflow.Context) error {
+			start := time.Now()
+			err := next(ctx)
+			logger.Info("request", "route", ctx.RoutePattern(), "took", time.Since(start))
+			return err
+		}
+	}
+}
+
+type SearchUsers struct {
+	TeamID  int64    `json:"teamId"`
+	Tags    []string `json:"tags"`
+	Page    int      `json:"page"`
+	TraceID *string  `json:"traceId"`
+}
+
+type UserPage struct {
+	Names []string `json:"names"`
+}
+
+var searchUsers = goflow.Procedure().
+	Input(z.For(func(in *SearchUsers, r *z.Rules) {
+		r.Int(&in.TeamID).Min(1)
+		r.Field(&in.Tags, z.Array(z.String()).Max(10).Optional())
+		r.Int(&in.Page).Min(1).Default(1)
+	}), goflow.FromHeader("traceId", "X-Trace-Id")).
+	Output(z.For[UserPage]()).
+	Handler(func(ctx *goflow.Context, in SearchUsers) (UserPage, error) {
+		return UserPage{Names: in.Tags}, nil
+	})
+
+func search(api *goflow.Router) {
+	// GET /teams/7/users?tags=go&tags=api&page=2
+	api.GET("/teams/:teamId/users", searchUsers)
+}
+
+var ping = goflow.Procedure().Handler(
+	func(ctx *goflow.Context, _ goflow.None) (goflow.None, error) {
+		return goflow.None{}, nil // 204 No Content
+	})
+
+type Status string
+
+type Address struct {
+	City string `json:"city"`
+	Zip  string `json:"zip"`
+}
+
+type Item struct {
+	SKU   string `json:"sku"`
+	Count int    `json:"count"`
+}
+
+type CreateOrder struct {
+	Email    string            `json:"email"`
+	Status   Status            `json:"status"`
+	Address  Address           `json:"address"`
+	Items    []Item            `json:"items"`
+	Labels   map[string]string `json:"labels"`
+	Discount *float64          `json:"discount"`
+	Gift     bool              `json:"gift"`
+	ShipAt   time.Time         `json:"shipAt"`
+}
+
+var AddressSchema = z.For(func(a *Address, r *z.Rules) {
+	r.String(&a.Zip).Regex(`^[0-9]{5}$`, "Enter a 5-digit zip code")
+})
+
+var ItemSchema = z.For(func(i *Item, r *z.Rules) {
+	r.String(&i.SKU).Nonempty()
+	r.Int(&i.Count).Min(1).Max(100)
+})
+
+var CreateOrderSchema = z.For(func(o *CreateOrder, r *z.Rules) {
+	r.Field(&o.Email, z.Email("Enter a valid email address"))
+	r.Field(&o.Status, z.Enum([]Status{"draft", "paid"}).Default("draft"))
+	r.Field(&o.Address, AddressSchema)
+	r.Field(&o.Items, z.Array(ItemSchema).Min(1, "Add at least one item"))
+	r.Number(&o.Discount).Min(0).Max(0.5).Nullable()
+	// Labels, Gift, and ShipAt need no line.
+})
+
+type Signup struct {
+	Name     string `json:"name"`
+	Password string `json:"password"`
+	Confirm  string `json:"confirm"`
+}
+
+var SignupSchema = z.For(func(s *Signup, r *z.Rules) {
+	r.String(&s.Name, "Name must be text").Min(2, "Name is too short")
+	r.String(&s.Password).Min(8).Error(func(iss z.Issue) string {
+		return fmt.Sprintf("Use at least %v characters", iss.Minimum)
+	})
+}).Refine(func(s Signup) bool {
+	return s.Password == s.Confirm
+}, "Passwords do not match").Path("confirm")
+
+type UpdateUser struct {
+	Name z.Opt[string] `json:"name,omitzero"`
+	Note z.Opt[string] `json:"note,omitzero"`
+}
+
+var UpdateUserSchema = z.For(func(u *UpdateUser, r *z.Rules) {
+	r.String(&u.Name).Min(2)
+	r.String(&u.Note).Nullable()
+})
+
+func apply(in UpdateUser) string {
+	switch {
+	case !in.Note.Set:
+		return "leave the note unchanged"
+	case in.Note.Null:
+		return "delete the note"
+	default:
+		return "set the note to " + in.Note.Value
+	}
+}
+
+var AddressByHand = z.Object(
+	z.Field("city", z.String()),
+	z.Field("zip", z.String().Regex(`^[0-9]{5}$`, "Enter a 5-digit zip code")),
+)
+
+func standalone(data []byte) (Signup, error) {
+	signups, err := z.Compile[Signup](SignupSchema) // once, at startup
+	if err != nil {
+		return Signup{}, err
+	}
+	signup, err := signups.Parse(data)
+	if invalid, ok := errors.AsType[*z.Error](err); ok {
+		fmt.Println(invalid.Pretty())
+	}
+	return signup, err
+}
+
+type Account struct {
+	ID int64 `json:"id"`
+}
+
+type AccountStore interface {
+	Find(ctx context.Context, id int64) (Account, error)
+}
+
+var ErrAccountNotFound = goflow.NewError(http.StatusNotFound, "account_not_found", "Account not found")
+
+func getAccount(store AccountStore) *goflow.Endpoint {
+	return goflow.Procedure().
+		Input(z.For[Account]()).
+		Output(z.For[Account]()).
+		Errors(ErrAccountNotFound). // for the OpenAPI document
+		Handler(func(ctx *goflow.Context, in Account) (Account, error) {
+			account, err := store.Find(ctx.Context(), in.ID)
+			if errors.Is(err, errNoRows) {
+				return Account{}, ErrAccountNotFound.WithCause(err) // the cause is only logged
+			}
+			return account, err // any other error is a generic 500
+		})
+}
+
+var errNoRows = errors.New("no rows")
+
+func documented() *goflow.Router {
+	api := goflow.New(goflow.WithOpenAPI(goflow.OpenAPIConfig{
+		Path:    "/openapi.json",
+		Title:   "Users API",
+		Version: "1.0.0",
+		SecuritySchemes: map[string]goflow.SecurityScheme{
+			"bearerAuth": {Type: "http", Scheme: "bearer"},
+		},
+	}))
+
+	signup := goflow.Procedure().
+		Summary("Create an account").
+		Tags("accounts").
+		OperationID("signup").
+		Security("bearerAuth").
+		Input(SignupSchema.Meta(z.Meta{ID: "Signup"})). // an ID makes it a shared component
+		Handler(func(ctx *goflow.Context, in Signup) (goflow.None, error) {
+			return goflow.None{}, nil
+		})
+	api.POST("/signup", signup)
+	return api
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func interop(api *goflow.Router, existingHandler http.Handler) http.Handler {
+	api.Use(goflow.WrapHTTP(securityHeaders))                 // net/http middleware
+	api.GET("/reports/:id", goflow.FromHTTP(existingHandler)) // r.PathValue("id") works
+
+	mux := http.NewServeMux()
+	mux.Handle("/v1/", http.StripPrefix("/v1", api)) // a router is an http.Handler
+	return mux
+}

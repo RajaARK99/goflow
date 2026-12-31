@@ -1,14 +1,38 @@
 # Goflow
 
-A schema-driven HTTP API framework for Go, built on `net/http` with no third-party dependencies.
+**Build HTTP APIs in Go from structs.** Write a struct and its rules once. Goflow checks the input, calls your typed handler, checks the output, and generates the OpenAPI document.
+
+```go
+var CreateTaskSchema = z.For(func(t *CreateTask, r *z.Rules) {
+	r.String(&t.Title).Trim().Min(3, "Title is too short").Max(100)
+	r.Int(&t.Priority).Min(1).Max(5).Default(3)
+	r.String(&t.Note).Max(500)
+})
+```
+
+- **Typed handlers** on top of `net/http`: a request that breaks a rule never reaches your code.
+- **Validation like [Zod v4](https://zod.dev)**, with its rules, error codes, and messages, and your own messages where you want them.
+- **OpenAPI 3.2.1** from the same routes and schemas that serve the requests.
+- **Mistakes found at startup**: conflicting routes and schemas that do not fit their types are reported together, with their location.
+- **No third-party dependencies.**
 
 > **Version 0.x.** The API may still change between minor versions. The [changelog](CHANGELOG.md) lists every breaking change.
+
+## Contents
+
+[Install](#install) · [Quick start](#quick-start) · [Routes](#routes) · [Middleware](#middleware) · [Procedures](#procedures) · [Schemas](#schemas) · [Errors](#errors) · [OpenAPI](#openapi) · [Testing](#testing) · [Options](#options) · [net/http and zog](#nethttp-and-zog) · [Performance](#performance) · [Limits](#limits) · [Examples](#examples) · [Development](#development)
+
+## Install
+
+Requires Go 1.27 or later.
 
 ```sh
 go get github.com/RajaARK99/goflow
 ```
 
-Requires Go 1.27 or later. The [examples](examples) are complete programs, and the [specification](docs/goflow-specification.md) explains the design.
+## Quick start
+
+A complete API with two routes ([source](examples/quickstart/main.go)):
 
 ```go
 package main
@@ -16,19 +40,83 @@ package main
 import (
 	"log"
 	"net/http"
+	"sync"
 
 	"github.com/RajaARK99/goflow"
+	"github.com/RajaARK99/goflow/z"
 )
 
+type CreateTask struct {
+	Title    string  `json:"title"`
+	Priority int     `json:"priority"`
+	Note     *string `json:"note"` // a pointer: may be missing
+}
+
+type Task struct {
+	ID       int64   `json:"id"`
+	Title    string  `json:"title"`
+	Priority int     `json:"priority"`
+	Note     *string `json:"note,omitzero"`
+	Done     bool    `json:"done"`
+}
+
+type TaskID struct {
+	ID int64 `json:"id"`
+}
+
+// The fields come from the struct. Only rules have to be written.
+var CreateTaskSchema = z.For(func(t *CreateTask, r *z.Rules) {
+	r.String(&t.Title).Trim().Min(3, "Title is too short").Max(100)
+	r.Int(&t.Priority).Min(1).Max(5).Default(3)
+	r.String(&t.Note).Max(500)
+})
+
+var ErrTaskNotFound = goflow.NewError(http.StatusNotFound, "task_not_found", "Task not found")
+
+func newAPI() *goflow.Router {
+	var (
+		mu    sync.Mutex
+		tasks []Task
+	)
+
+	createTask := goflow.Procedure().
+		Summary("Create a task").
+		Input(CreateTaskSchema).
+		Output(z.For[Task]()).
+		Status(http.StatusCreated).
+		Handler(func(ctx *goflow.Context, in CreateTask) (Task, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			task := Task{ID: int64(len(tasks) + 1), Title: in.Title, Priority: in.Priority, Note: in.Note}
+			tasks = append(tasks, task)
+			return task, nil
+		})
+
+	getTask := goflow.Procedure().
+		Summary("Get a task").
+		Input(z.For[TaskID]()). // id comes from the path
+		Output(z.For[Task]()).
+		Errors(ErrTaskNotFound).
+		Handler(func(ctx *goflow.Context, in TaskID) (Task, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			if in.ID < 1 || in.ID > int64(len(tasks)) {
+				return Task{}, ErrTaskNotFound
+			}
+			return tasks[in.ID-1], nil
+		})
+
+	api := goflow.New(goflow.WithOpenAPI(goflow.OpenAPIConfig{
+		Path: "/openapi.json", Title: "Tasks API", Version: "1.0.0",
+	}))
+	api.POST("/tasks", createTask)
+	api.GET("/tasks/:id", getTask)
+	return api
+}
+
 func main() {
-	api := goflow.New()
-
-	users := api.Group("/users")
-	users.GET("/:id", func(ctx *goflow.Context) error {
-		return ctx.JSON(http.StatusOK, map[string]string{"id": ctx.Param("id")})
-	})
-
-	// Conflicting routes and other mistakes are reported here.
+	api := newAPI()
+	// Reports every mistake in routes and schemas before the server starts.
 	if err := api.Finalize(); err != nil {
 		log.Fatal(err)
 	}
@@ -36,70 +124,355 @@ func main() {
 }
 ```
 
-- `:name` matches one path segment, and a final `*name` matches the rest. Static segments win over parameters, and parameters over wildcards, in any registration order.
-- Handlers return errors. A `goflow.Error` becomes an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) response; any other error becomes a generic 500 and is only logged.
-- `FromHTTP` and `WrapHTTP` connect existing `net/http` handlers and middleware.
+Run it and send a request. `priority` was left out, so it gets its default:
+
+```sh
+curl -X POST localhost:8080/tasks -H "Content-Type: application/json" -d '{"title":"Write docs"}'
+```
+
+```json
+{"id":1,"title":"Write docs","priority":3,"done":false}
+```
+
+`{"title":"x","priority":9}` breaks two rules. The answer has the status 422 and lists both:
+
+```json
+{
+  "title": "Unprocessable Entity",
+  "status": 422,
+  "detail": "The request is not valid.",
+  "code": "validation_failed",
+  "errors": [
+    {"code": "too_small", "path": ["title"], "message": "Title is too short", "in": "body", "origin": "string", "minimum": 3, "inclusive": true},
+    {"code": "too_big", "path": ["priority"], "message": "Too big: expected number to be <=5", "in": "body", "origin": "number", "maximum": 5, "inclusive": true}
+  ]
+}
+```
+
+The OpenAPI document is at `http://localhost:8080/openapi.json`.
+
+## Routes
+
+```go
+api.GET("/health", hello)
+api.GET("/users/:id", hello)   // ctx.Param("id")
+api.GET("/files/*path", hello) // ctx.Param("path"), the rest of the path
+api.POST("/users", hello, goflow.MaxBodyBytes(64<<10))
+api.Handle("PURGE", "/cache", hello, goflow.Hidden()) // not in the OpenAPI document
+```
+
+- `:name` matches one path segment, and a final `*name` matches the rest.
+- Static segments win over parameters, and parameters over wildcards. The order of registration does not matter.
+- `GET` routes also answer `HEAD`. `OPTIONS` and 405 responses are automatic.
+- Call `Finalize` before serving. It checks all routes and schemas, and the router cannot be changed afterwards.
+
+A plain handler receives a `*goflow.Context` and returns an error:
+
+| Read | Write |
+|---|---|
+| `ctx.Param("id")`, `ctx.Query("q")`, `ctx.Header("X-Id")` | `ctx.JSON(200, v)`, `ctx.Text(200, "ok")`, `ctx.Bytes(200, "image/png", b)` |
+| `ctx.Body()`, `ctx.BindJSON(&v)` (no validation) | `ctx.NoContent()`, `ctx.SetHeader("X-Id", "1")` |
+| `ctx.Request()`, `ctx.Context()` | `ctx.Writer()` |
+
+A `Context` is only valid until the handler returns. Pass `ctx.Context()` to databases and goroutines.
+
+## Middleware
+
+Middleware wraps a handler. It can stop a request by returning an error, and hand values to the handler with a typed key:
+
+```go
+var currentUser = goflow.NewKey[User]("user")
+
+var ErrUnauthorized = goflow.NewError(http.StatusUnauthorized, "unauthorized", "Please sign in")
+
+func verify
+```
+
+```go
+func requireUser(next goflow.HandlerFunc) goflow.HandlerFunc {
+	return func(ctx *goflow.Context) error {
+		token := strings.TrimPrefix(ctx.Header("Authorization"), "Bearer ")
+		user, ok := verify(token)
+		if !ok {
+			return ErrUnauthorized // the handler does not run
+		}
+		currentUser.Set(ctx, user)
+		return next(ctx)
+	}
+}
+```
+
+Add it to the whole router, a group, a route (`goflow.With(mw)`), or a procedure (`.Use(mw)`):
+
+```go
+api.Use(logRequests) // every request
+
+admin := api.Group("/admin", requireUser) // every route of the group
+admin.GET("/me", func(ctx *goflow.Context) error {
+	user, _ := currentUser.Get(ctx)
+	return ctx.JSON(http.StatusOK, user)
+})
+```
+
+It runs in the order router, group, route, procedure. All of it runs before the input is read, so requests can be refused early. `Use` also covers routes that were registered before it.
 
 ## Procedures
 
-A procedure connects schemas and a typed handler to a route:
+A procedure connects an input schema, an output schema, and a typed handler:
 
 ```go
-type GetUser struct {
-	ID     int64 `json:"id"`
-	Expand bool  `json:"expand"`
+type SearchUsers struct {
+	TeamID  int64    `json:"teamId"`
+	Tags    []string `json:"tags"`
+	Page    int      `json:"page"`
+	TraceID *string  `json:"traceId"`
 }
 
-getUser := goflow.Procedure().
-	Input(z.For(func(in *GetUser, r *z.Rules) {
-		r.Int(&in.ID).Min(1)              // from the path, because the route has :id
-		r.Bool(&in.Expand).Default(false) // from the query, because it is a GET
-	})).
-	Output(UserSchema). // optional; checked before anything is sent
-	Handler(func(ctx *goflow.Context, in GetUser) (User, error) {
-		return store.User(ctx.Context(), in.ID)
-	})
-
-api.GET("/users/:id", getUser)
+type UserPage
 ```
 
-- For `POST`, `PUT`, and `PATCH`, other fields come from the JSON body. `FromQuery`, `FromHeader`, `FromPath`, and `FromBody` override the source of a field.
-- Invalid input is answered with 422 and a list of issues, and the handler does not run.
-- `goflow.None` stands for no input or no output.
-- `Finalize` checks that schemas, Go types, and route parameters fit together.
+```go
+var searchUsers = goflow.Procedure().
+	Input(z.For(func(in *SearchUsers, r *z.Rules) {
+		r.Int(&in.TeamID).Min(1)
+		r.Field(&in.Tags, z.Array(z.String()).Max(10).Optional())
+		r.Int(&in.Page).Min(1).Default(1)
+	}), goflow.FromHeader("traceId", "X-Trace-Id")).
+	Output(z.For[UserPage]()).
+	Handler(func(ctx *goflow.Context, in SearchUsers) (UserPage, error) {
+		return UserPage{Names: in.Tags}, nil
+	})
+```
+
+```go
+// GET /teams/7/users?tags=go&tags=api&page=2
+api.GET("/teams/:teamId/users", searchUsers)
+```
+
+Every top-level input field has one source:
+
+| Source | Used for |
+|---|---|
+| Path | fields named like a parameter of the route |
+| Query | other fields of `GET`, `HEAD`, and `DELETE` |
+| JSON body | other fields of all other methods |
+| Header | fields named with `goflow.FromHeader("field", "Header-Name")` |
+
+`FromPath`, `FromQuery`, and `FromBody` override the source. Text from the path, query, and headers is converted to the type of the field.
+
+- Invalid input is answered with 422, and the handler does not run.
+- The output is checked before anything is sent. If it breaks its schema, the client gets a generic 500 and the details are logged. Without `Output` there is no check.
+- Unknown body fields and query keys are refused.
+- `.Status(201)` changes the status of a successful response.
+
+`goflow.None` means that there is no input or no output:
+
+```go
+var ping = goflow.Procedure().Handler(
+	func(ctx *goflow.Context, _ goflow.None) (goflow.None, error) {
+		return goflow.None{}, nil // 204 No Content
+	})
+```
 
 ## Schemas
 
-The package `goflow/z` follows [Zod v4](https://zod.dev): the same rules, error codes, and messages. It also works without the framework.
+The package `goflow/z` describes and checks JSON data.
+
+### From a struct
+
+`z.For` reads the fields from the struct. Only rules have to be written:
 
 ```go
-type CreateUser struct {
-	Name  string `json:"name"`
-	Email string `json:"email"`
-	Age   *int   `json:"age"` // a pointer: may be missing
-	City  string `json:"city"`
+type Status string
+
+type Address struct {
+	City string `json:"city"`
+	Zip  string `json:"zip"`
 }
 
-var CreateUserSchema = z.For(func(u *CreateUser, r *z.Rules) {
-	r.String(&u.Name, "Name must be text").Min(2, "Name is too short")
-	r.Field(&u.Email, z.Email("Enter a valid email address"))
-	r.Int(&u.Age).Min(18)
-	// City needs no line: it is required text because of its type.
-})
+type Item struct {
+	SKU   string `json:"sku"`
+	Count int    `json:"count"`
+}
 
-users, err := z.Compile[CreateUser](CreateUserSchema) // once, at startup
-user, err := users.Parse(body)
+type CreateOrder struct {
+	Email    string            `json:"email"`
+	Status   Status            `json:"status"`
+	Address  Address           `json:"address"`
+	Items    []Item            `json:"items"`
+	Labels   map[string]string `json:"labels"`
+	Discount *float64          `json:"discount"`
+	Gift     bool              `json:"gift"`
+	ShipAt   time.Time         `json:"shipAt"`
+}
 ```
 
-- `r.Field` gives a field any schema: a format, an enum, a list, or another struct. A nested struct always needs one, so that its rules are not forgotten.
-- The compiler finds misspelled fields. Other mistakes are reported by `Compile`, or by `Finalize` for procedures.
-- `z.Object(z.Field("name", z.String()), ...)` builds the same schema without a struct.
+```go
+var AddressSchema = z.For(func(a *Address, r *z.Rules) {
+	r.String(&a.Zip).Regex(`^[0-9]{5}$`, "Enter a 5-digit zip code")
+})
 
-Unknown keys are rejected, unlike `z.object`; `Strip` and `Loose` change that. The package documentation lists all differences from Zod.
+var ItemSchema = z.For(func(i *Item, r *z.Rules) {
+	r.String(&i.SKU).Nonempty()
+	r.Int(&i.Count).Min(1).Max(100)
+})
+
+var CreateOrderSchema = z.For(func(o *CreateOrder, r *z.Rules) {
+	r.Field(&o.Email, z.Email("Enter a valid email address"))
+	r.Field(&o.Status, z.Enum([]Status{"draft", "paid"}).Default("draft"))
+	r.Field(&o.Address, AddressSchema)
+	r.Field(&o.Items, z.Array(ItemSchema).Min(1, "Add at least one item"))
+	r.Number(&o.Discount).Min(0).Max(0.5).Nullable()
+	// Labels, Gift, and ShipAt need no line.
+})
+```
+
+- `r.String`, `r.Int`, `r.Number`, and `r.Bool` start the rules of a basic field.
+- `r.Field` gives a field any other schema: a format, an enum, a list, or another struct.
+- A field that is a struct, or a list or map of structs, always needs a line, so that its rules are not forgotten. If it has no rules, use `z.For[Address]()`.
+- The compiler finds misspelled fields and rules of the wrong kind. Other mistakes are reported at startup.
+
+Without a line, the type decides:
+
+| Go type | Accepts |
+|---|---|
+| `string`, `bool`, `float64` | text, `true` or `false`, a number |
+| integers | whole numbers in the range of the type, at most ±(2⁵³−1), which JavaScript can represent |
+| `time.Time` | a date and time with `Z` or an offset |
+| `[]string`, `map[string]int`, … | a list or an object of such values |
+| `any` | anything |
+
+### Rules
+
+| Schema | Rules |
+|---|---|
+| `z.String()` | `Min`, `Max`, `Length`, `Nonempty`, `Regex`, `StartsWith`, `EndsWith`, `Includes`, `Trim`, `ToLowerCase`, `ToUpperCase` |
+| `z.Email()`, `z.URL()`, `z.UUID()`, `z.IPv4()`, `z.IPv6()`, `z.Base64()`, `z.ISODate()`, `z.ISOTime()`, `z.ISODateTime()`, `z.ISODateTimeOffset()` | those of `z.String()` |
+| `z.Int()`, `z.Int32()`, `z.Int64()`, `z.Number()` | `Min`, `Max`, `Gt`, `Lt`, `Positive`, `Negative`, `Nonnegative`, `Nonpositive`, `MultipleOf` |
+| `z.Bool()`, `z.Enum(values)`, `z.Literal(value)`, `z.Any()` | – |
+| `z.Array(item)` | `Min`, `Max`, `Length`, `Nonempty` |
+| `z.Record(key, value)` | – |
+| objects | `Strip`, `Loose`, `Strict`, `Extend`, `Pick`, `Omit`, `Partial` |
+| `z.Lazy(fn)` | for schemas that contain themselves, see [`examples/advanced`](examples/advanced/main.go) |
+
+All except `Enum`, `Literal`, and `Lazy` accept your own rules with `Refine`. All have `Optional`, `Nullable`, `Nullish`, `Describe`, and `Meta`.
+
+Objects refuse unknown fields. `Strip` ignores them, and `Loose` keeps them where the Go type is a map.
+
+### Missing, null, and default values
+
+| Field | May be missing | May be `null` |
+|---|---|---|
+| `T` | no | no |
+| `*T` or `z.Opt[T]` | yes | no |
+| `*T` or `z.Opt[T]` with `.Nullable()` | yes | yes |
+| with `.Default(v)` | yes, and `v` is used | only with `.Nullable()` |
+
+In an **output**, Go writes an empty pointer as `null`. Add `omitzero` to the `json` tag to leave it out, or `.Nullable()` to allow it. `Finalize` reports a field that has neither.
+
+For `PATCH`, `z.Opt` tells a missing value from `null`:
+
+```go
+type UpdateUser struct {
+	Name z.Opt[string] `json:"name,omitzero"`
+	Note z.Opt[string] `json:"note,omitzero"`
+}
+
+var UpdateUserSchema = z.For(func(u *UpdateUser, r *z.Rules) {
+	r.String(&u.Name).Min(2)
+	r.String(&u.Note).Nullable()
+})
+```
+
+```go
+switch {
+case !in.Note.Set:
+	return "leave the note unchanged"
+case in.Note.Null:
+	return "delete the note"
+default:
+	return "set the note to " + in.Note.Value
+}
+```
+
+### Messages and rules about several fields
+
+Constructors and rules take a message, and `Error` takes text or a function. `Refine` adds a rule of your own:
+
+```go
+type Signup struct {
+	Name     string `json:"name"`
+	Password string `json:"password"`
+	Confirm  string `json:"confirm"`
+}
+
+var SignupSchema = z.For(func(s *Signup, r *z.Rules) {
+	r.String(&s.Name, "Name must be text").Min(2, "Name is too short")
+	r.String(&s.Password).Min(8).Error(func(iss z.Issue) string {
+		return fmt.Sprintf("Use at least %v characters", iss.Minimum)
+	})
+}).Refine(func(s Signup) bool {
+	return s.Password == s.Confirm
+}, "Passwords do not match").Path("confirm")
+```
+
+`Refine` runs when all fields have the right type. `SuperRefine` can report several problems at once. To translate the built-in messages, use `goflow.WithMessages`.
+
+### Without a struct, and without Goflow
+
+`z.Object` builds the same kind of schema by hand:
+
+```go
+var AddressByHand = z.Object(
+	z.Field("city", z.String()),
+	z.Field("zip", z.String().Regex(`^[0-9]{5}$`, "Enter a 5-digit zip code")),
+)
+```
+
+`z` also works on its own:
+
+```go
+signups, err := z.Compile[Signup](SignupSchema) // once, at startup
+if err != nil {
+	return Signup{}, err
+}
+signup, err := signups.Parse(data)
+if invalid, ok := errors.AsType[*z.Error](err); ok {
+	fmt.Println(invalid.Pretty())
+}
+```
+
+`go doc github.com/RajaARK99/goflow/z` lists the differences from Zod.
+
+## Errors
+
+Declare errors that clients may see, and return them:
+
+```go
+var ErrAccountNotFound = goflow.NewError(http.StatusNotFound, "account_not_found", "Account not found")
+```
+
+```go
+Handler(func(ctx *goflow.Context, in Account) (Account, error) {
+	account, err := store.Find(ctx.Context(), in.ID)
+	if errors.Is(err, errNoRows) {
+		return Account{}, ErrAccountNotFound.WithCause(err) // the cause is only logged
+	}
+	return account, err // any other error is a generic 500
+})
+```
+
+They are sent in the format of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457):
+
+```json
+{"title":"Not Found","status":404,"detail":"Account not found","code":"account_not_found"}
+```
+
+- Any other error, and a panic, becomes a generic 500. The details are only logged.
+- `WithDetails(v)` adds data for the client, and `WithCause(err)` adds a cause for the log.
+- `WithErrorMapper` translates the errors of your application in one place.
 
 ## OpenAPI
-
-An OpenAPI 3.2.1 document is generated from the same routes and schemas that serve requests:
 
 ```go
 api := goflow.New(goflow.WithOpenAPI(goflow.OpenAPIConfig{
@@ -110,37 +483,117 @@ api := goflow.New(goflow.WithOpenAPI(goflow.OpenAPIConfig{
 		"bearerAuth": {Type: "http", Scheme: "bearer"},
 	},
 }))
-
-createUser := goflow.Procedure().
-	Summary("Create a user").
-	Tags("users").
-	Security("bearerAuth").
-	Errors(ErrEmailTaken).
-	Input(CreateUserSchema.Meta(z.Meta{ID: "CreateUser"})). // an ID makes it a shared component
-	Handler(...)
 ```
-
-- Anything the document cannot express, such as a custom rule, is listed by `api.Diagnostics()`. `Strict: true` makes it an error.
-- `goflow.Hidden()` leaves a route out.
-- To show the document in Scalar or Swagger UI, add one of the pages in [section 13 of the specification](docs/goflow-specification.md#13-scalar-and-swagger-integration) to your application.
-
-### Schemas of zog
-
-Schemas written with [zog](https://github.com/Oudwins/zog) can be used as they are, through the separate module `adapters/zog`:
 
 ```go
-goflow.Procedure().InputExternal(zogadapter.Struct[Signup](signupSchema))
+signup := goflow.Procedure().
+	Summary("Create an account").
+	Tags("accounts").
+	OperationID("signup").
+	Security("bearerAuth").
+	Input(SignupSchema.Meta(z.Meta{ID: "Signup"})). // an ID makes it a shared component
+	Handler(func(ctx *goflow.Context, in Signup) (goflow.None, error) {
+		return goflow.None{}, nil
+	})
 ```
+
+- `Security` is documentation. Check credentials with middleware.
+- What the document cannot express, such as a `Refine` rule, is listed by `api.Diagnostics()`. `Strict: true` makes it an error.
+- `goflow.Hidden()` leaves a route out.
+- To show the document in Scalar or Swagger UI, copy a page from [`examples/docsui`](examples/docsui).
+
+## Testing
+
+A router is an `http.Handler`, so an API can be tested without a network. Calling `Finalize` in a test finds conflicting routes and schemas that do not fit their types:
+
+```go
+func TestCreateTask(t *testing.T) {
+	api := newAPI()
+	if err := api.Finalize(); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/tasks", strings.NewReader(`{"title":"Write docs"}`))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	api.ServeHTTP(w, r)
+	if w.Code != http.StatusCreated {
+		t.Errorf("status %d: %s", w.Code, w.Body)
+	}
+}
+```
+
+## Options
+
+| Option of `goflow.New` | Purpose |
+|---|---|
+| `WithOpenAPI(cfg)` | Generates the OpenAPI document |
+| `WithLogger(l)` | Sets the `*slog.Logger`; the default is `slog.Default()` |
+| `WithMaxBodyBytes(n)` | Limits request bodies; the default is 1 MiB |
+| `WithMessages(fn)` | Translates validation messages per request |
+| `WithErrorMapper(fn)` | Turns application errors into client errors |
+| `WithErrorHandler(fn)` | Replaces the format of error responses |
+| `WithErrorHook(fn)` | Observes every failed request, for metrics |
+
+| Option of a route | Purpose |
+|---|---|
+| `With(mw...)` | Adds middleware |
+| `MaxBodyBytes(n)` | Changes the body limit |
+| `Hidden()` | Leaves the route out of the OpenAPI document |
+
+Set timeouts on `http.Server`, as [`examples/users`](examples/users/main.go) does.
+
+## net/http and zog
+
+```go
+api.Use(goflow.WrapHTTP(securityHeaders))                 // net/http middleware
+api.GET("/reports/:id", goflow.FromHTTP(existingHandler)) // r.PathValue("id") works
+
+mux := http.NewServeMux()
+mux.Handle("/v1/", http.StripPrefix("/v1", api)) // a router is an http.Handler
+```
+
+Schemas written with [zog](https://github.com/Oudwins/zog) can be used through a separate module:
 
 ```sh
 go get github.com/RajaARK99/goflow/adapters/zog
+```
+
+```go
+var signup = goflow.Procedure().
+	InputExternal(zogadapter.Struct[SignupInput](signupSchema)).
+	Handler(func(ctx *goflow.Context, in SignupInput) (SignupOutput, error) {
+		return SignupOutput{Accepted: true}, nil
+	})
 ```
 
 zog's own rules apply: fields are optional unless `Required`, unknown fields are ignored unless the schema is `Strict`, and values are converted. Other libraries can be connected by implementing `goflow.ExternalSchema`.
 
 ## Performance
 
-On a laptop, checking and decoding 1 KB of JSON took about 1.5 times as long as `json.Unmarshal` alone. Routing was as fast as `http.ServeMux` or faster, and 1.8 to 3.5 times as fast as chi; bunrouter was faster than Goflow. [benchmarks/README.md](benchmarks/README.md) has all results and their limits.
+On a laptop, checking and decoding 1 KB of JSON took about 1.5 times as long as `json.Unmarshal` alone. Routing was as fast as `http.ServeMux` or faster, and 1.8 to 3.5 times as fast as chi; bunrouter was faster than Goflow. `z.For` and `z.Object` are equally fast. [benchmarks/README.md](benchmarks/README.md) has all results and their limits.
+
+## Limits
+
+- No unions, tuples, or schemas that change the type of a value.
+- No file uploads, streaming helpers, WebSockets, or CORS middleware. Handlers and middleware for `net/http` can fill these gaps.
+- OAuth 2.0 flows cannot be described in the OpenAPI document.
+- It does not build with `GOEXPERIMENT=nojsonv2`.
+
+## Examples
+
+Start one with `go run ./<name>` in the directory [`examples`](examples).
+
+| Example | Shows |
+|---|---|
+| [`quickstart`](examples/quickstart) | The program above, with a test |
+| [`users`](examples/users) | A complete API: authentication, errors, OpenAPI, graceful shutdown, and tests |
+| [`messages`](examples/messages) | Custom messages and a rule about two fields |
+| [`advanced`](examples/advanced) | Dates, nullable fields, and recursive schemas |
+| [`interop`](examples/interop) | Existing `net/http` handlers and middleware |
+| [`docsui`](examples/docsui) | An API reference with Scalar or Swagger UI |
+| [`zogapp`](examples/zogapp) | A schema of zog |
+
+The [specification](docs/goflow-specification.md) explains the design and the reasons behind it.
 
 ## Development
 

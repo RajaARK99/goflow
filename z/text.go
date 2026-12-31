@@ -39,7 +39,8 @@ type compileConfig struct {
 
 // ForOutput adds checks that only matter for a validator that is used to
 // check Go values: a required field must not have the omitempty or omitzero
-// option, because it could be left out.
+// option, because it could be left out, and an optional pointer or [Opt] needs
+// one of them or a nullable schema, because it is encoded as null otherwise.
 func ForOutput() CompileOption { return func(c *compileConfig) { c.output = true } }
 
 // WithTextFields declares the fields that a [TextSource] supplies. If the
