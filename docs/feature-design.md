@@ -239,7 +239,7 @@ Each stage is one pull request with tests, documentation, and an example. Fuzz t
 | 6 | Streams and clean stop, `adapters/websocket` | Uses compression and `Run` |
 | 7 | `adapters/otel`, benchmarks of everything, all fuzz tests for 10 minutes, README and specification | Checks the whole |
 
-Then v0.1.0-rc.1 is published, and v0.1.0 after it has been used in a real project.
+Then v0.1.0-rc.1 is published, and v0.1.0 after it.
 
 **The cost of this plan:** the first version comes later and has more public API at once, and after the release every change to that API breaks someone. That is why a release candidate comes first.
 

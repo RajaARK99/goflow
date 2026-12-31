@@ -2,9 +2,9 @@
 
 This project follows [Semantic Versioning](https://semver.org). Until 1.0.0, a minor version may contain breaking changes, which are listed here.
 
-## 0.1.0-rc.1 - 2026-12-31
+## 0.1.0 - 2026-12-31
 
-A release candidate, to try Goflow before 0.1.0 fixes its API. It needs Go 1.27 or later.
+The first release. It needs Go 1.27 or later. The API is that of the release candidate 0.1.0-rc.1.
 
 ### Added
 

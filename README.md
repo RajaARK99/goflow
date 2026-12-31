@@ -16,7 +16,7 @@ var CreateTaskSchema = z.For(func(t *CreateTask, r *z.Rules) {
 - **Mistakes found at startup**: conflicting routes and schemas that do not fit their types are reported together, with their location.
 - **No third-party dependencies.**
 
-> **Release candidate.** Version 0.1.0 follows once this one has been tried in real projects. Until 1.0, the API may still change between minor versions. The [changelog](CHANGELOG.md) lists every breaking change.
+> **Version 0.x.** Goflow is new and has not been used in production yet. Until 1.0, the API may still change between minor versions. The [changelog](CHANGELOG.md) lists every breaking change.
 
 ## Contents
 
