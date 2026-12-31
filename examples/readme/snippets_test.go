@@ -71,6 +71,8 @@ func TestSnippets(t *testing.T) {
 	routes(api)
 	groups(api, logRequests(slog.New(slog.DiscardHandler)))
 	search(api)
+	protect(api)
+	api.GET("/staff", goflow.Procedure().Auth(staff).Handler(func(*goflow.Context, goflow.None) (goflow.None, error) { return goflow.None{}, nil }))
 	api.GET("/ping", ping)
 	api.GET("/accounts/:id", getAccount(store{}))
 	create := func(*goflow.Context, CreateOrder) (goflow.None, error) { return goflow.None{}, nil }
@@ -93,6 +95,8 @@ func TestSnippets(t *testing.T) {
 		{"GET", "/files/a/b", "", "", 200, ""},
 		{"GET", "/admin/me", "", "", 401, "unauthorized"},
 		{"GET", "/admin/me", "secret", "", 200, "admin"},
+		{"GET", "/private/profile", "secret", "", 200, "admin"},
+		{"GET", "/private/profile", "x", "", 401, "invalid_credentials"},
 		{"GET", "/teams/7/users?tags=go&tags=api&page=2", "", "", 200, `["go","api"]`},
 		{"GET", "/teams/7/users", "", "", 200, `[]`},
 		{"GET", "/ping", "", "", 204, ""},

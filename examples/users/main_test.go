@@ -20,7 +20,7 @@ func TestAPI(t *testing.T) {
 		want                        string
 	}{
 		{"GET", "/health", "", "", 200, `{"status":"ok"}`},
-		{"POST", "/users", "", `{}`, 401, `"code":"unauthorized"`},
+		{"POST", "/users", "", `{}`, 401, `"code":"unauthenticated"`},
 		{"POST", "/users", "t", `{"name":" Ada ","email":"ada@example.com"}`, 201, `{"id":1,"name":"Ada","email":"ada@example.com","role":"member"}`},
 		{"POST", "/users", "t", `{"name":"Ada","email":"x"}`, 422, `"message":"Enter a valid email address"`},
 		{"GET", "/users/1?expand=true", "t", "", 200, `"name":"Ada"`},

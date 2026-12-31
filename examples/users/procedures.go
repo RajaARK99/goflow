@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/RajaARK99/goflow"
+	"github.com/RajaARK99/goflow/auth"
 )
 
 var errNoRows = errors.New("no rows")
@@ -21,30 +21,18 @@ type Store interface {
 
 type Principal struct{ Subject string }
 
-var (
-	principalKey = goflow.NewKey[Principal]("principal")
+var ErrUserNotFound = goflow.NewError(http.StatusNotFound, "user_not_found", "User not found")
 
-	ErrUserNotFound = goflow.NewError(http.StatusNotFound, "user_not_found", "User not found")
-	ErrUnauthorized = goflow.NewError(http.StatusUnauthorized, "unauthorized", "Authentication required")
-)
-
-func requireAuth(next goflow.HandlerFunc) goflow.HandlerFunc {
-	return func(ctx *goflow.Context) error {
-		token, ok := strings.CutPrefix(ctx.Header("Authorization"), "Bearer ")
-		if !ok || token == "" {
-			return ErrUnauthorized
-		}
-		// A real application verifies the token here.
-		principalKey.Set(ctx, Principal{Subject: token})
-		return next(ctx)
-	}
-}
+// callers checks the token and documents it. A handler gets the result with
+// callers.Principal(ctx).
+var callers = auth.Bearer("bearerAuth", func(ctx context.Context, token string) (Principal, error) {
+	// A real application verifies the token here, and returns
+	// auth.ErrInvalid if it is wrong.
+	return Principal{Subject: token}, nil
+})
 
 // authed is a reusable base. Builders are immutable, so extending it is safe.
-var authed = goflow.Procedure().
-	Use(requireAuth).
-	Security("bearerAuth").
-	Errors(ErrUnauthorized)
+var authed = goflow.Procedure().Auth(callers)
 
 // Input and output schemas: both validated.
 func getUser(store Store) *goflow.Endpoint {

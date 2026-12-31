@@ -627,9 +627,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/RajaARK99/goflow"
+	"github.com/RajaARK99/goflow/auth"
 )
 
 var errNoRows = errors.New("no rows")
@@ -643,30 +643,18 @@ type Store interface {
 
 type Principal struct{ Subject string }
 
-var (
-	principalKey = goflow.NewKey[Principal]("principal")
+var ErrUserNotFound = goflow.NewError(http.StatusNotFound, "user_not_found", "User not found")
 
-	ErrUserNotFound = goflow.NewError(http.StatusNotFound, "user_not_found", "User not found")
-	ErrUnauthorized = goflow.NewError(http.StatusUnauthorized, "unauthorized", "Authentication required")
-)
-
-func requireAuth(next goflow.HandlerFunc) goflow.HandlerFunc {
-	return func(ctx *goflow.Context) error {
-		token, ok := strings.CutPrefix(ctx.Header("Authorization"), "Bearer ")
-		if !ok || token == "" {
-			return ErrUnauthorized
-		}
-		// A real application verifies the token here.
-		principalKey.Set(ctx, Principal{Subject: token})
-		return next(ctx)
-	}
-}
+// callers checks the token and documents it. A handler gets the result with
+// callers.Principal(ctx).
+var callers = auth.Bearer("bearerAuth", func(ctx context.Context, token string) (Principal, error) {
+	// A real application verifies the token here, and returns
+	// auth.ErrInvalid if it is wrong.
+	return Principal{Subject: token}, nil
+})
 
 // authed is a reusable base. Builders are immutable, so extending it is safe.
-var authed = goflow.Procedure().
-	Use(requireAuth).
-	Security("bearerAuth").
-	Errors(ErrUnauthorized)
+var authed = goflow.Procedure().Auth(callers)
 
 // Input and output schemas: both validated.
 func getUser(store Store) *goflow.Endpoint {
@@ -732,9 +720,6 @@ func newAPI(store Store, logger *slog.Logger) *goflow.Router {
 			Path:    "/openapi.json",
 			Title:   "Users API",
 			Version: "1.0.0",
-			SecuritySchemes: map[string]goflow.SecurityScheme{
-				"bearerAuth": {Type: "http", Scheme: "bearer"},
-			},
 		}),
 	)
 	api.Use(accessLog(logger))
@@ -913,6 +898,8 @@ Every criterion is written so that one automated test can decide it. All require
 | LC-4 | Failed finalisation is not hidden | When automatic finalisation fails, every request gets a 500 envelope with code `internal`, and the cause is logged once |
 | LC-5 | Late changes are rejected | After finalisation, `GET`, `Group`, and `Use` each panic with an error matching `errors.Is(err, ErrFinalized)`, and existing routes keep working |
 | CORS-1 to CORS-4 | `WithCORS` | Only listed origins get headers, also on errors, and look-alikes do not. A preflight request is answered with the methods of the routes before middleware runs. Unsafe or malformed settings are reported by `Finalize`. A request without an `Origin` costs no allocation |
+| AUTH-1 to AUTH-8 | Package `auth` | Missing and wrong credentials are 401 and tell apart; an error of the verify function is not a 401. Optional schemes accept only missing credentials. Cookies and Basic refuse requests from other websites that may change something. Groups, procedures, and alternatives are documented as they are checked |
+| JWT-1 to JWT-6 | Module `adapters/jwt` | Algorithms are bound to the type of the key. Changed, expired, unsigned, and confused tokens are refused. A remembered token is never used after its end or for more than a minute. The keys of a provider are fetched once at a time and at most every 10 seconds |
 | LC-6 | No locks on the request path | A test-only build shows that dispatch performs one atomic load and no mutex operation; review confirms it |
 | LC-7 | `Run` | An invalid router or an address in use is returned as an error, and nothing is served. When asked to stop, it finishes running requests and returns nil, or an error if they take longer than the limit |
 
@@ -2207,6 +2194,7 @@ goflow/
 ├── codec.go                  # JSON encoding and decoding
 ├── z/                        # schema library, usable on its own
 ├── cors.go                   # WithCORS
+├── auth/                     # bearer tokens, basic, API keys, cookies
 ├── middleware/               # request ID, compression, rate limit, timeout
 ├── external.go               # ExternalSchema boundary
 ├── openapi.go                # OpenAPIConfig, endpoint
@@ -2217,6 +2205,7 @@ goflow/
 │   ├── jsonx/                # JSON settings shared by goflow and z
 │   └── openapi/              # document model and generator
 ├── adapters/
+│   ├── jwt/                  # separate module
 │   └── zog/                  # separate module
 ├── benchmarks/               # separate module; bunrouter and Fiber live here
 ├── conformance/              # separate module; JSON Schema validator for OA-1 and OA-11
@@ -2286,7 +2275,6 @@ Steps 1, 2, and 4 are independent and can proceed in parallel. Step 3 alone is a
 |---|---|---|---|---|---|
 | Client generation | Typed clients | Stable OpenAPI | External tool reading the document | High | No; the document is enough |
 | Tracing and metrics | Observability | Error hook, `RoutePattern` | Separate modules, because of OpenTelemetry | High | Yes: hook and pattern exist |
-| Auth helpers | Less boilerplate | Middleware, `Security` | Additive | Medium | No |
 | Streaming and SSE | Long responses | Response writer | Needs a streaming output kind; per-event validation; 3.2 `itemSchema` | Medium | No; raw handlers can stream today |
 | File uploads | Forms and binaries | Body handling | New body source and content types | Medium | No |
 | Tri-state optional type | PATCH semantics | Binder | Additive type | Medium | No |

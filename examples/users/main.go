@@ -16,9 +16,6 @@ func newAPI(store Store, logger *slog.Logger) *goflow.Router {
 			Path:    "/openapi.json",
 			Title:   "Users API",
 			Version: "1.0.0",
-			SecuritySchemes: map[string]goflow.SecurityScheme{
-				"bearerAuth": {Type: "http", Scheme: "bearer"},
-			},
 		}),
 	)
 	api.Use(accessLog(logger))

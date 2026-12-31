@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/RajaARK99/goflow"
+	jwtauth "github.com/RajaARK99/goflow/adapters/jwt"
+	"github.com/RajaARK99/goflow/auth"
 	"github.com/RajaARK99/goflow/middleware"
 	"github.com/RajaARK99/goflow/z"
 )
@@ -229,16 +231,12 @@ func documented() *goflow.Router {
 		Path:    "/openapi.json",
 		Title:   "Users API",
 		Version: "1.0.0",
-		SecuritySchemes: map[string]goflow.SecurityScheme{
-			"bearerAuth": {Type: "http", Scheme: "bearer"},
-		},
 	}))
 
 	signup := goflow.Procedure().
 		Summary("Create an account").
 		Tags("accounts").
 		OperationID("signup").
-		Security("bearerAuth").
 		Input(SignupSchema.Meta(z.Meta{ID: "Signup"})). // an ID makes it a shared component
 		Handler(func(ctx *goflow.Context, in Signup) (goflow.None, error) {
 			return goflow.None{}, nil
@@ -292,3 +290,31 @@ func production() *goflow.Router {
 	)
 	return api
 }
+
+var users = auth.Bearer("bearerAuth", func(ctx context.Context, token string) (User, error) {
+	user, ok := verify(token)
+	if !ok {
+		return User{}, auth.ErrInvalid
+	}
+	return user, nil
+})
+
+var profile = goflow.Procedure().
+	Auth(users). // checks the token and documents it
+	Handler(func(ctx *goflow.Context, _ goflow.None) (User, error) {
+		return users.Principal(ctx), nil
+	})
+
+func protect(api *goflow.Router) {
+	private := api.Group("/private")
+	private.Auth(users) // for every route of the group
+	private.GET("/profile", profile)
+}
+
+var staff = jwtauth.Bearer("staff", jwtauth.Config{
+	JWKSURL:  "https://login.example.com/.well-known/jwks.json",
+	Issuer:   "https://login.example.com/",
+	Audience: "https://api.example.com",
+}, func(ctx context.Context, c jwtauth.Claims) (User, error) {
+	return User{ID: c.Subject}, nil
+})

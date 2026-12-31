@@ -52,6 +52,7 @@ type ProcedureBuilder struct {
 	tags                              []string
 	deprecated                        bool
 	security                          []string // nil if not declared
+	auth                              []Authentication
 	errs                              []*Error
 }
 
@@ -154,9 +155,10 @@ func (b ProcedureBuilder) Deprecated() ProcedureBuilder {
 	return b
 }
 
-// Security names the security schemes of the operation, of which any one is
-// enough, in place of those of [OpenAPIConfig]. Without arguments the
-// operation is public. This is documentation: enforce it with middleware.
+// Security documents the security schemes of the operation, of which any one
+// is enough, in place of those of [OpenAPIConfig]. Without arguments the
+// operation is public. It checks nothing: use it if something else does, such
+// as a gateway, and [ProcedureBuilder.Auth] otherwise.
 func (b ProcedureBuilder) Security(schemes ...string) ProcedureBuilder {
 	b.security = append([]string{}, schemes...)
 	return b

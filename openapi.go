@@ -35,8 +35,9 @@ type OpenAPIConfig struct {
 	Description string
 	Servers     []string // base URLs
 
-	// SecuritySchemes are the ways to authenticate, by name. They are
-	// documentation: checking credentials is the job of middleware.
+	// SecuritySchemes are the ways to authenticate, by name. Those of an
+	// [Authenticator] are added by themselves. The schemes given here are
+	// only documentation.
 	SecuritySchemes map[string]SecurityScheme
 	// Security names the schemes of operations that do not declare their own.
 	// Any one of them is enough.
@@ -49,13 +50,31 @@ type OpenAPIConfig struct {
 
 // SecurityScheme documents a way to authenticate.
 type SecurityScheme struct {
-	Type         string // "http", "apiKey", "openIdConnect", or "mutualTLS"
-	Scheme       string // for "http", such as "bearer"
-	BearerFormat string // for "http" with "bearer", such as "JWT"
-	In           string // for "apiKey": "header", "query", or "cookie"
-	Name         string // for "apiKey"
-	OpenIDURL    string // for "openIdConnect"
+	Type         string      // "http", "apiKey", "oauth2", "openIdConnect", or "mutualTLS"
+	Scheme       string      // for "http", such as "bearer"
+	BearerFormat string      // for "http" with "bearer", such as "JWT"
+	In           string      // for "apiKey": "header", "query", or "cookie"
+	Name         string      // for "apiKey"
+	OpenIDURL    string      // for "openIdConnect"
+	Flows        *OAuthFlows // for "oauth2"
 	Description  string
+}
+
+// OAuthFlows describes how clients get an OAuth 2.0 token. The implicit and
+// password flows are left out, because OAuth 2.1 removes them.
+type OAuthFlows struct {
+	AuthorizationCode   *OAuthFlow
+	ClientCredentials   *OAuthFlow
+	DeviceAuthorization *OAuthFlow
+}
+
+// OAuthFlow describes one flow of [OAuthFlows].
+type OAuthFlow struct {
+	AuthorizationURL       string // for AuthorizationCode
+	DeviceAuthorizationURL string // for DeviceAuthorization
+	TokenURL               string
+	RefreshURL             string            // optional
+	Scopes                 map[string]string // descriptions by name
 }
 
 // WithOpenAPI generates an OpenAPI document from the routes, procedures, and
@@ -128,6 +147,7 @@ type generator struct {
 	tags        []any
 	seenTags    map[string]bool
 	external    map[string]any // components made from external schemas
+	schemes     map[string]SecurityScheme
 }
 
 const schemaPrefix = "#/components/schemas/"
@@ -147,6 +167,7 @@ func setText(o *ordered.Object, name, value string) {
 // generate returns the document and what it cannot express.
 func generate(cfg *OpenAPIConfig, ops []*operation) (*apiDocument, []Diagnostic, error) {
 	g := &generator{cfg: cfg, schemas: z.NewJSONSchemas(schemaPrefix), seenTags: map[string]bool{}, external: map[string]any{}}
+	g.authSchemes(ops)
 	schemes := g.securitySchemes()
 	security, err := g.security(cfg.Security)
 	if err != nil {
@@ -203,8 +224,8 @@ func (g *generator) report(op *operation, code, format string, args ...any) {
 
 func (g *generator) securitySchemes() *ordered.Object {
 	out := new(ordered.Object)
-	for _, name := range slices.Sorted(maps.Keys(g.cfg.SecuritySchemes)) {
-		s := g.cfg.SecuritySchemes[name]
+	for _, name := range slices.Sorted(maps.Keys(g.schemes)) {
+		s := g.schemes[name]
 		fail := func(format string, args ...any) {
 			g.errs = append(g.errs, fmt.Errorf("OpenAPI security scheme %q: %w", name, fmt.Errorf(format, args...)))
 		}
@@ -229,7 +250,11 @@ func (g *generator) securitySchemes() *ordered.Object {
 			o.Set("openIdConnectUrl", s.OpenIDURL)
 		case "mutualTLS":
 		case "oauth2":
-			fail(`type "oauth2" is not supported; use "openIdConnect", or "http" with "bearer"`)
+			flows := oauthFlows(s.Flows, fail)
+			if flows.Len() == 0 {
+				fail("Flows is required")
+			}
+			o.Set("flows", flows)
 		default:
 			fail("unknown type %q", s.Type)
 		}
@@ -239,11 +264,50 @@ func (g *generator) securitySchemes() *ordered.Object {
 	return out
 }
 
+func oauthFlows(flows *OAuthFlows, fail func(string, ...any)) *ordered.Object {
+	out := new(ordered.Object)
+	if flows == nil {
+		return out
+	}
+	for _, f := range []struct {
+		name, urlName string
+		flow          *OAuthFlow
+		url           func(*OAuthFlow) string
+	}{
+		{"authorizationCode", "authorizationUrl", flows.AuthorizationCode, func(f *OAuthFlow) string { return f.AuthorizationURL }},
+		{"clientCredentials", "", flows.ClientCredentials, nil},
+		{"deviceAuthorization", "deviceAuthorizationUrl", flows.DeviceAuthorization, func(f *OAuthFlow) string { return f.DeviceAuthorizationURL }},
+	} {
+		if f.flow == nil {
+			continue
+		}
+		o := new(ordered.Object)
+		if f.url != nil {
+			if f.url(f.flow) == "" {
+				fail("the flow %s needs an %s", f.name, f.urlName)
+			}
+			o.Set(f.urlName, f.url(f.flow))
+		}
+		if f.flow.TokenURL == "" {
+			fail("the flow %s needs a TokenURL", f.name)
+		}
+		o.Set("tokenUrl", f.flow.TokenURL)
+		setText(o, "refreshUrl", f.flow.RefreshURL)
+		scopes := new(ordered.Object)
+		for _, name := range slices.Sorted(maps.Keys(f.flow.Scopes)) {
+			scopes.Set(name, f.flow.Scopes[name])
+		}
+		o.Set("scopes", scopes)
+		out.Set(f.name, o)
+	}
+	return out
+}
+
 // security returns requirements of which any one is enough.
 func (g *generator) security(names []string) ([]any, error) {
 	out := []any{}
 	for _, name := range names {
-		if _, ok := g.cfg.SecuritySchemes[name]; !ok {
+		if _, ok := g.schemes[name]; !ok {
 			return nil, fmt.Errorf("there is no security scheme %q", name)
 		}
 		out = append(out, object1(name, []string{}))
@@ -333,6 +397,9 @@ func (g *generator) operation(op *operation) (*ordered.Object, string) {
 			out.Set("parameters", p)
 		}
 		out.Set("responses", object1("default", object1("description", "Response")))
+		if auth := op.reg.auth(); len(auth) > 0 {
+			out.Set("security", authSecurity(auth))
+		}
 		return out, id
 	}
 
@@ -360,7 +427,12 @@ func (g *generator) operation(op *operation) (*ordered.Object, string) {
 	if b.deprecated {
 		out.Set("deprecated", true)
 	}
-	if b.security != nil {
+	if auth := op.reg.auth(); len(auth) > 0 {
+		if b.security != nil {
+			fail(errors.New("Security cannot be combined with Auth, which documents itself"))
+		}
+		out.Set("security", authSecurity(auth))
+	} else if b.security != nil {
 		s, err := g.security(b.security)
 		if err != nil {
 			fail(err)
@@ -547,7 +619,11 @@ func (g *generator) responses(op *operation, out *ordered.Object, codes map[int]
 	responses.Set(strconv.Itoa(status), ok)
 
 	messages := map[int][]string{}
-	for _, e := range b.errs {
+	errs := slices.Clip(b.errs)
+	for _, a := range op.reg.auth() {
+		errs = append(errs, a.Errors...)
+	}
+	for _, e := range errs {
 		if !slices.Contains(codes[e.Status], e.Code) {
 			codes[e.Status] = append(codes[e.Status], e.Code)
 			messages[e.Status] = append(messages[e.Status], e.Message)
