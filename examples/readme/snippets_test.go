@@ -3,12 +3,14 @@ package readme
 import (
 	"context"
 	"io/fs"
+	"iter"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +78,8 @@ func TestSnippets(t *testing.T) {
 	api.GET("/staff", goflow.Procedure().Auth(staff).Handler(func(*goflow.Context, goflow.None) (goflow.None, error) { return goflow.None{}, nil }))
 	api.GET("/ping", ping)
 	api.GET("/accounts/:id", getAccount(store{}))
+	live(api)
+	api.GET("/prices", watchPrices(func(context.Context, string) iter.Seq[Price] { return slices.Values([]Price{{1}, {2}}) }))
 	api.GET("/reports2/:id", getReport(func(_ User, id int64) bool { return id != 3 }, func(id int64) (Report, int) { return Report{Text: "x", ETag: `"1"`}, int(id) * 100 }))
 	create := func(*goflow.Context, CreateOrder) (goflow.None, error) { return goflow.None{}, nil }
 	api.POST("/orders", goflow.Procedure().Input(CreateOrderSchema).Handler(create))
@@ -104,6 +108,7 @@ func TestSnippets(t *testing.T) {
 		{"GET", "/ping", "", "", 204, ""},
 		{"GET", "/accounts/1", "", "", 200, `{"id":1}`},
 		{"GET", "/accounts/2", "", "", 404, "account_not_found"},
+		{"GET", "/prices?symbol=x", "", "", 200, "data: {\"cents\":1}\n\ndata: {\"cents\":2}\n\n"},
 		{"GET", "/reports2/1", "secret", "", 200, `{"owner":"","text":"x"}`},
 		{"GET", "/reports2/0", "secret", "", 202, `{"progress":0}`},
 		{"GET", "/reports2/3", "secret", "", 403, "not_yours"},

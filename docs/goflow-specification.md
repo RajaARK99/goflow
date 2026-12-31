@@ -908,6 +908,8 @@ Every criterion is written so that one automated test can decide it. All require
 | CHECK-1 | `Check` | Runs after validation and before the handler, in order. A wrong input type is reported by `Finalize` |
 | OUTH-1 | `ToHeader` | The field is in the header and not in the body. Absent and null fields give no header, and line breaks a 500 |
 | RESP-1 | `Responses` | The type of the value selects status and schema. Other types are a 500, and mistakes in the list are reported by `Finalize` |
+| STREAM-1 to STREAM-8 | Streams | Values are checked and sent at once. Errors before the first value are responses, later ones an event. Disconnected and slow clients end the handler without a reported failure. A stopping server ends streams, waits for their cleanup, and does not cut them. One event is encoded once for all clients |
+| WS-1 to WS-6 | Module `adapters/websocket` | Messages are checked in both directions. Every end has the right close code, also when the server stops. Other websites are refused. Dead clients are found, and busy handlers are not taken for them |
 | LC-6 | No locks on the request path | A test-only build shows that dispatch performs one atomic load and no mutex operation; review confirms it |
 | LC-7 | `Run` | An invalid router or an address in use is returned as an error, and nothing is served. When asked to stop, it finishes running requests and returns nil, or an error if they take longer than the limit |
 
@@ -2208,6 +2210,7 @@ goflow/
 ├── errors.go                 # Error, Issue, resolution, envelope
 ├── codec.go                  # JSON encoding and decoding
 ├── z/                        # schema library, usable on its own
+├── stream.go                 # server-sent events, JSON lines
 ├── form.go, body.go          # forms, files, limits of bodies
 ├── cookie.go, static.go
 ├── cors.go                   # WithCORS
@@ -2224,6 +2227,7 @@ goflow/
 │   └── openapi/              # document model and generator
 ├── adapters/
 │   ├── jwt/                  # separate module
+│   ├── websocket/            # separate module
 │   └── zog/                  # separate module
 ├── benchmarks/               # separate module; bunrouter and Fiber live here
 ├── conformance/              # separate module; JSON Schema validator for OA-1 and OA-11
@@ -2293,11 +2297,9 @@ Steps 1, 2, and 4 are independent and can proceed in parallel. Step 3 alone is a
 |---|---|---|---|---|---|
 | Client generation | Typed clients | Stable OpenAPI | External tool reading the document | High | No; the document is enough |
 | Tracing and metrics | Observability | Error hook, `RoutePattern` | Separate modules, because of OpenTelemetry | High | Yes: hook and pattern exist |
-| Streaming and SSE | Long responses | Response writer | Needs a streaming output kind; per-event validation; 3.2 `itemSchema` | Medium | No; raw handlers can stream today |
 | Tri-state optional type | PATCH semantics | Binder | Additive type | Medium | No |
 | Advanced hooks | Lifecycle customisation | Context | Before-write hook would affect buffering | Low | No |
 | Advanced caching | Lower load | Middleware, `ETag` | Additive | Low | No |
-| WebSockets | Bidirectional traffic | `ResponseController` hijack | Separate module | Low | No; `FromHTTP` works |
 | Webhooks | Outgoing event documentation | OpenAPI `webhooks` | Generator only | Low | No |
 | More schema adapters | Choice | `ExternalSchema` | Separate modules | Low | Yes: `ExternalSchema` |
 | Dynamic registration | Plugins, multi-tenancy | Immutable table | Build a new table and swap the pointer; OpenAPI regenerates | Low | Yes, incidentally: atomic publication |

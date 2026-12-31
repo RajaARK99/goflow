@@ -19,9 +19,9 @@ The first release. It needs Go 1.27 or later.
 - **Middleware**: CORS, request IDs, compression, rate limits, and timeouts.
 - **Authentication** with bearer tokens, API keys, cookies, and Basic, which documents itself in OpenAPI. The module `adapters/jwt` checks JSON Web Tokens.
 - **Forms and files** as typed input, cookies as input and output, and static files.
+- **Streams** of typed values as server-sent events or JSON lines, which end cleanly with the server. The module `adapters/websocket` adds WebSockets with typed messages.
 - **Adapters** for `net/http` handlers and middleware, and for schemas of other libraries. The module `adapters/zog` connects [zog](https://github.com/Oudwins/zog) 0.24.
 
 ### Known limits
 
-- No streaming helpers or WebSockets. Handlers and middleware for `net/http` can fill these gaps.
 - It does not build with `GOEXPERIMENT=nojsonv2`.

@@ -1,6 +1,7 @@
 package goflow
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,6 +25,10 @@ type Router struct {
 	cfg     config
 	table   atomic.Pointer[table] // set once, by Finalize
 	logOnce sync.Once
+
+	stopping    context.Context // ends with StopStreams
+	stopStreams context.CancelFunc
+	streams     atomic.Int64 // open StreamContexts
 
 	mu          sync.Mutex // guards everything below, and the route groups
 	routes      []*registration
@@ -85,6 +90,7 @@ func MaxBodyBytes(n int64) RouteOption {
 func New(opts ...Option) *Router {
 	r := &Router{cfg: config{maxBody: defaultMaxBody, uploadMemory: defaultUploadMemory, bodyTimeout: defaultBodyTimeout, logger: slog.Default()}}
 	r.RouteGroup.router = r
+	r.stopping, r.stopStreams = context.WithCancel(context.Background())
 	for _, opt := range opts {
 		opt(&r.cfg)
 	}

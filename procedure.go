@@ -18,6 +18,7 @@ type Endpoint struct {
 	def      ProcedureBuilder
 	noInput  bool // the input type is None
 	noOutput bool
+	stream   bool
 	build    func(method string, params []string) (HandlerFunc, error)
 }
 
@@ -48,6 +49,8 @@ type ProcedureBuilder struct {
 	checks    []any         // functions of the type func(*Context, I) error
 	headers   []fieldSource // output fields that are sent as headers
 	responses []Response    // instead of output and status
+	events    z.Schema      // of a stream, instead of output
+	lines     bool
 
 	documentOnly bool
 
@@ -201,6 +204,9 @@ func (b ProcedureBuilder) Status(code int) ProcedureBuilder {
 func (b ProcedureBuilder) Handler[I, O any](fn func(ctx *Context, in I) (O, error)) *Endpoint {
 	if fn == nil {
 		b = b.problem("the handler is nil")
+	}
+	if b.events != nil {
+		b = b.problem("a procedure with Events is finished with Stream instead of Handler")
 	}
 	return &Endpoint{
 		def: b, noInput: isNone[I](), noOutput: isNone[O](),

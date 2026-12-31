@@ -1,6 +1,6 @@
 # Design: remaining features for v0.1.0
 
-Status: **approved on 2026-12-31.** Stages 1 to 5 are built; the text describes them as built. For the other stages, API names are proposals.
+Status: **approved on 2026-12-31.** Stages 1 to 6 are built; the text describes them as built. For the other stages, API names are proposals.
 
 ## 1. Rules for every feature
 
@@ -208,7 +208,7 @@ Measured on 2026-12-31 on the development laptop (8 threads, Windows, Go 1.27.5)
 | **Slower uploads because of temporary files** | 20 ms instead of 9 ms for 10 MB | Accepted, because memory is what fails first. The limit can be raised |
 | **Sending every event separately** | 11 µs per event over a local connection | `SendAll` writes several events at once |
 | **Slow readers of a stream** | A deadline per event costs about 1 µs | Every event has 10 seconds to be written; then the stream ends |
-| **One event for many clients** | Encoding once per client | `goflow.Encoded[T]`: check and encode once, send to all |
+| **One event for many clients** | Encoding once per client | One `goflow.Event` for all streams: it is checked and encoded once |
 | **Request IDs** | 146 ns for the ID alone | Only with the middleware |
 | **Check for cross-site requests** | 34 ns | Only for procedures with a form |
 | **Tracing** | Not measured | Measured when built; sampling is decided by OpenTelemetry |

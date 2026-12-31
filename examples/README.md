@@ -10,6 +10,7 @@ Start one with `go run ./<name>` in this directory.
 | [`messages`](messages) | Schemas made from structs, custom validation messages, and a rule about two fields |
 | [`advanced`](advanced) | Dates, nullable fields, and recursive schemas |
 | [`interop`](interop) | Goflow together with existing `net/http` handlers and middleware |
+| [`live`](live) | Messages to all browsers with server-sent events and a WebSocket |
 | [`docsui`](docsui) | An API reference with Scalar at `/docs`. `swagger.html` is the same for Swagger UI |
 | [`zogapp`](zogapp) | A schema of zog |
 

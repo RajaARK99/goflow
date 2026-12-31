@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Live</title>
+<h1>Live</h1>
+<form id="form"><input id="text" aria-label="Message" autocomplete="off"> <button>Send</button></form>
+<h2>Server-sent events</h2>
+<ul id="events"></ul>
+<h2>WebSocket</h2>
+<ul id="chat"></ul>
+<script>
+  const show = (id, text) => {
+    const li = document.createElement("li");
+    li.textContent = text; // not innerHTML: others wrote the text
+    document.getElementById(id).append(li);
+  };
+  // The browser reconnects by itself.
+  new EventSource("/messages").onmessage = (e) => show("events", JSON.parse(e.data).text);
+
+  const socket = new WebSocket(location.origin.replace("http", "ws") + "/chat");
+  socket.onmessage = (e) => show("chat", JSON.parse(e.data).text);
+
+  document.getElementById("form").onsubmit = (e) => {
+    e.preventDefault();
+    const input = document.getElementById("text");
+    socket.send(JSON.stringify({ text: input.value }));
+    input.value = "";
+  };
+</script>

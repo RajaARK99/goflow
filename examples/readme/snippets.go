@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
 	"net/http"
 	"os"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/RajaARK99/goflow"
 	jwtauth "github.com/RajaARK99/goflow/adapters/jwt"
+	ws "github.com/RajaARK99/goflow/adapters/websocket"
 	"github.com/RajaARK99/goflow/auth"
 	"github.com/RajaARK99/goflow/middleware"
 	"github.com/RajaARK99/goflow/z"
@@ -435,4 +437,43 @@ func getReport(owns func(User, int64) bool, load func(int64) (Report, int)) *gof
 			}
 			return report, nil
 		})
+}
+
+type Watch struct {
+	Symbol string `json:"symbol"`
+}
+
+type Price struct {
+	Cents int `json:"cents"`
+}
+
+func watchPrices(subscribe func(ctx context.Context, symbol string) iter.Seq[Price]) *goflow.Endpoint {
+	return goflow.Procedure().
+		Input(z.For[Watch]()).
+		Events(z.For[Price]()).
+		Stream(func(ctx *goflow.Context, in Watch, out *goflow.Stream[Price]) error {
+			for price := range subscribe(ctx.Context(), in.Symbol) {
+				if err := out.Send(price); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+}
+
+var echo = ws.Handler(ws.Config{}, AddressSchema, AddressSchema,
+	func(ctx *goflow.Context, conn *ws.Conn[Address, Address]) error {
+		for {
+			message, err := conn.Receive()
+			if err != nil {
+				return err
+			}
+			if err := conn.Send(message); err != nil {
+				return err
+			}
+		}
+	})
+
+func live(api *goflow.Router) {
+	api.GET("/echo", echo, goflow.Hidden())
 }
