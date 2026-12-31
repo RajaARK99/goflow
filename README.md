@@ -896,7 +896,6 @@ On a laptop, checking and decoding 1 KB of JSON took 1.3 times as long as `json.
 
 - Sessions, password storage, HTML templates, and client generation are left to other packages.
 - It does not build with `GOEXPERIMENT=nojsonv2`.
-- It was not tested on macOS.
 
 ## Examples
 

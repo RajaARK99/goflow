@@ -25,6 +25,5 @@ A release candidate, to try Goflow before 0.1.0 fixes its API. It needs Go 1.27 
 
 ### Known limits
 
-- It was tested on Linux and Windows, but not on macOS.
 - No sessions, password storage, login server, HTML templates, or client generator.
 - It does not build with `GOEXPERIMENT=nojsonv2`.
