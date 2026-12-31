@@ -2,7 +2,6 @@ package goflow
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,7 +10,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/RajaARK99/goflow/internal/ordered"
 	"github.com/RajaARK99/goflow/z"
 )
 
@@ -30,93 +28,6 @@ var (
 // gone or reads too slowly. Return it, or any error that wraps it, to end the
 // handler; it is not logged as a failure.
 var ErrStreamClosed = errors.New("goflow: the stream is closed")
-
-// StreamOption changes the format of a stream.
-type StreamOption func(*ProcedureBuilder)
-
-// JSONLines sends one JSON value per line with the content type
-// application/jsonl, instead of server-sent events. It suits programs, while
-// browsers have an EventSource for events.
-func JSONLines() StreamOption { return func(b *ProcedureBuilder) { b.lines = true } }
-
-// Events declares that the procedure answers with a stream of values that
-// satisfy s. Finish it with [ProcedureBuilder.Stream].
-func (b ProcedureBuilder) Events(s z.Schema, opts ...StreamOption) ProcedureBuilder {
-	if b.events != nil {
-		return b.problem("Events is called twice")
-	}
-	if s == nil {
-		return b.problem("the schema of the events is nil")
-	}
-	b.events = s
-	for _, opt := range opts {
-		opt(&b)
-	}
-	return b
-}
-
-// Stream finishes a procedure that sends values while it runs:
-//
-//	goflow.Procedure().
-//		Input(WatchSchema).
-//		Events(PriceSchema).
-//		Stream(func(ctx *goflow.Context, in Watch, out *goflow.Stream[Price]) error {
-//			for price := range prices.Subscribe(ctx.Context()) {
-//				if err := out.Send(price); err != nil {
-//					return err
-//				}
-//			}
-//			return nil
-//		})
-//
-// The context ends when the client disconnects or the server is asked to
-// stop, so the handler has to watch it. The stream ends when the handler
-// returns.
-//
-// An error before the first value is an ordinary error response. Later, the
-// client gets an event called "error" with the same contents, or with
-// [JSONLines] a broken connection.
-func (b ProcedureBuilder) Stream[I, E any](fn func(ctx *Context, in I, out *Stream[E]) error) *Endpoint {
-	if fn == nil {
-		b = b.problem("the handler is nil")
-	}
-	if b.events == nil {
-		b = b.problem("Stream needs a schema, given with Events")
-	}
-	if b.output != nil || b.extOutput != nil || b.responses != nil || b.status != 0 {
-		b = b.problem("a stream has Events instead of Output, Responses, and Status")
-	}
-	return &Endpoint{
-		def: b, noInput: isNone[I](), stream: true,
-		build: func(method string, params []string) (HandlerFunc, error) {
-			read, inErr := inputReader[I](b, method, params)
-			checks, checkErr := checksFor[I](b)
-			var v *z.Validator[E]
-			var outErr error
-			if b.events != nil {
-				if v, outErr = z.Compile[E](b.events, z.ForOutput()); outErr != nil {
-					outErr = fmt.Errorf("events: %w", outErr)
-				}
-			}
-			if err := errors.Join(append(b.problems[:len(b.problems):len(b.problems)], inErr, checkErr, outErr)...); err != nil {
-				return nil, err
-			}
-			format := &streamFormat[E]{v, b.lines}
-			return func(c *Context) error {
-				var in I
-				if err := read(c, &in); err != nil {
-					return err
-				}
-				for _, check := range checks {
-					if err := check(c, in); err != nil {
-						return err
-					}
-				}
-				return runStream(c, format, func(out *Stream[E]) error { return fn(c, in, out) })
-			}, nil
-		},
-	}
-}
 
 // streamFormat turns values into the bytes of a stream.
 type streamFormat[E any] struct {
@@ -274,50 +185,6 @@ func (s *Stream[E]) beat() {
 	_ = s.write([]byte(":\n\n"))
 }
 
-func runStream[E any](c *Context, format *streamFormat[E], fn func(*Stream[E]) error) error {
-	ctx, done := c.StreamContext()
-	defer done()
-	c.SetContext(ctx)
-	s := &Stream[E]{c: c, format: format, flush: http.NewResponseController(c.res)}
-	defer func() { // also after a panic
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.closed = true
-		if s.timer != nil {
-			s.timer.Stop()
-		}
-		if s.open && s.failed == nil {
-			_ = s.flush.SetWriteDeadline(time.Time{}) // the connection may be used again
-		}
-	}()
-	if c.req.Method == http.MethodHead {
-		return s.Open()
-	}
-
-	err := fn(s)
-	switch {
-	case errors.Is(err, ErrStreamClosed), err != nil && ctx.Err() != nil && errors.Is(err, context.Canceled):
-		return s.end() // the client has gone, or the server stops
-	case err == nil:
-		return s.end()
-	case !s.opened():
-		return err
-	case format.lines:
-		c.fail(ErrorEvent{Err: err, Public: c.resolve(err)})
-		panic(http.ErrAbortHandler) // or the client would take the data for complete
-	}
-	var buf bytes.Buffer
-	buf.WriteString("event: error\ndata: ")
-	e := c.resolve(err)
-	if encodeJSON(&buf, problemOf(e)) == nil {
-		buf.WriteString("\n\n")
-		s.mu.Lock()
-		_ = s.write(buf.Bytes())
-		s.mu.Unlock()
-	}
-	return err // is logged; the response has started, so nothing else is sent
-}
-
 func (s *Stream[E]) opened() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -331,66 +198,4 @@ func (s *Stream[E]) end() error {
 	}
 	_ = s.Open()
 	return nil
-}
-
-// StreamContext returns a context for work that has no end of its own, such
-// as a connection that stays open. Unlike [Context.Context], it also ends when
-// the server is asked to stop. Call done when the work has ended; [Router.Run]
-// waits for that. Procedures with [ProcedureBuilder.Stream] already use it.
-func (c *Context) StreamContext() (ctx context.Context, done context.CancelFunc) {
-	r := c.router
-	ctx, cancel := context.WithCancel(c.Context())
-	unlink := context.AfterFunc(r.stopping, cancel)
-	r.streams.Add(1)
-	return ctx, sync.OnceFunc(func() {
-		unlink()
-		cancel()
-		r.streams.Add(-1)
-	})
-}
-
-// StopStreams ends the contexts of all streams, which would otherwise keep a
-// server from stopping. [Router.Run] does it. For a server of your own, use
-//
-//	server.RegisterOnShutdown(api.StopStreams)
-func (r *Router) StopStreams() { r.stopStreams() }
-
-// waitForStreams waits until the work of all StreamContexts has ended.
-func (r *Router) waitForStreams(ctx context.Context) error {
-	for r.streams.Load() > 0 {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(5 * time.Millisecond):
-		}
-	}
-	return nil
-}
-
-// streamContent describes a stream for the OpenAPI document.
-func (g *generator) streamContent(op *operation) *ordered.Object {
-	b := &op.reg.proc.def
-	item := any(g.schemas.Convert(b.events))
-	kind := jsonLines
-	if !b.lines {
-		kind = eventStream
-		data := object1("type", "string")
-		data.Set("contentMediaType", "application/json")
-		data.Set("contentSchema", item)
-		props := object1("data", data)
-		props.Set("event", object1("type", "string"))
-		props.Set("id", object1("type", "string"))
-		event := object1("type", "object")
-		event.Set("properties", props)
-		event.Set("required", []string{"data"})
-		item = event
-	}
-	media := new(ordered.Object)
-	if g.old {
-		g.report(op, "needs_openapi_3_2", "OpenAPI 3.1 cannot describe the values of a stream")
-		media.Set("schema", object1("type", "string"))
-	} else {
-		media.Set("itemSchema", item)
-	}
-	return object1(kind, media)
 }

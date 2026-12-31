@@ -1,6 +1,7 @@
 package goflow
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net/http"
@@ -97,4 +98,47 @@ func bodyError(err error, other *Error) error {
 		return errBodyTimeout.WithCause(err)
 	}
 	return other.WithCause(err)
+}
+
+// Body reads and caches the request body. A body over the limit is an [Error]
+// with status 413. The limit does not apply to code that reads
+// Request().Body itself.
+func (c *Context) Body() ([]byte, error) {
+	l := c.more()
+	if !l.hasBody {
+		l.hasBody = true
+		l.body, l.bodyErr = c.readBody()
+	}
+	return l.body, l.bodyErr
+}
+
+func (c *Context) readBody() ([]byte, error) {
+	if c.req.Body == nil {
+		return nil, nil
+	}
+	body, done := c.limitedBody()
+	defer done()
+	var buf bytes.Buffer
+	if n := c.req.ContentLength; n > 0 {
+		// A client can claim any length, so do not trust a large one.
+		buf.Grow(int(min(n, 1<<20)) + bytes.MinRead)
+	}
+	if _, err := buf.ReadFrom(body); err != nil {
+		return nil, bodyError(err, errBodyRead)
+	}
+	return buf.Bytes(), nil
+}
+
+// BindJSON decodes the request body into dst without validation. Member names
+// are case-sensitive, duplicate names are rejected, and unknown members are
+// ignored.
+func (c *Context) BindJSON(dst any) error {
+	b, err := c.Body()
+	if err != nil {
+		return err
+	}
+	if len(b) == 0 {
+		return errBodyRequired
+	}
+	return decodeJSON(b, dst)
 }
