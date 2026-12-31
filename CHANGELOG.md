@@ -2,9 +2,9 @@
 
 This project follows [Semantic Versioning](https://semver.org). Until 1.0.0, a minor version may contain breaking changes, which are listed here.
 
-## 0.1.0 - 2026-12-31
+## 0.1.0-rc.1 - 2026-12-31
 
-The first release. It needs Go 1.27 or later.
+A release candidate, to try Goflow before 0.1.0 fixes its API. It needs Go 1.27 or later.
 
 ### Added
 
@@ -20,8 +20,11 @@ The first release. It needs Go 1.27 or later.
 - **Authentication** with bearer tokens, API keys, cookies, and Basic, which documents itself in OpenAPI. The module `adapters/jwt` checks JSON Web Tokens.
 - **Forms and files** as typed input, cookies as input and output, and static files.
 - **Streams** of typed values as server-sent events or JSON lines, which end cleanly with the server. The module `adapters/websocket` adds WebSockets with typed messages.
+- **Tracing and metrics** with OpenTelemetry, in the module `adapters/otel`.
 - **Adapters** for `net/http` handlers and middleware, and for schemas of other libraries. The module `adapters/zog` connects [zog](https://github.com/Oudwins/zog) 0.24.
 
 ### Known limits
 
+- It was tested on Linux and Windows, but not on macOS.
+- No sessions, password storage, login server, HTML templates, or client generator.
 - It does not build with `GOEXPERIMENT=nojsonv2`.

@@ -71,6 +71,7 @@ func TestSnippets(t *testing.T) {
 		t.Error(err)
 	}
 	api := documented()
+	observed(api)
 	routes(api)
 	groups(api, logRequests(slog.New(slog.DiscardHandler)))
 	search(api)

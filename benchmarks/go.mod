@@ -3,7 +3,7 @@ module github.com/RajaARK99/goflow/benchmarks
 go 1.27.0
 
 require (
-	github.com/RajaARK99/goflow v0.1.0
+	github.com/RajaARK99/goflow v0.1.0-rc.1
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/gofiber/fiber/v3 v3.8.0
 	github.com/uptrace/bunrouter v1.0.23

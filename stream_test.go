@@ -230,3 +230,17 @@ func TestSTREAM8_MistakesAndDocument(t *testing.T) {
 		}
 	}
 }
+
+type opaque struct{ http.ResponseWriter }
+
+func TestSTREAM9_HiddenWriter(t *testing.T) {
+	var got error
+	r := newRouter(goflow.WithErrorHook(func(_ *goflow.Context, ev goflow.ErrorEvent) { got = ev.Err }))
+	r.Use(goflow.WrapHTTP(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { next.ServeHTTP(opaque{w}, r) })
+	}))
+	r.GET("/", goflow.Procedure().Events(priceSchema).Stream(func(_ *goflow.Context, _ goflow.None, out *goflow.Stream[price]) error { return out.Send(price{1}) }))
+	if do(r, "GET", "/"); got == nil || !strings.Contains(got.Error(), "Unwrap") {
+		t.Errorf("%v", got)
+	}
+}

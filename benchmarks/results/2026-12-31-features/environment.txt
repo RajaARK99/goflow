@@ -1,0 +1,10 @@
+commit:     db6be82d6ef3c0a82760681b8729a8e6c8a19aad
+go:         go version go1.27.5 linux/amd64
+experiment: 
+GOMAXPROCS: default, GOGC: default
+system:     Linux 6.6.87.2-microsoft-standard-WSL2 x86_64
+rounds:     10, benchtime: 500ms, load: defaults
+github.com/gofiber/fiber/v3 v3.8.0
+github.com/go-chi/chi/v5 v5.5.0
+github.com/uptrace/bunrouter v1.0.23
+github.com/valyala/fasthttp v1.83.0

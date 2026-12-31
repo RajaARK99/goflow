@@ -56,7 +56,7 @@ The main recommendations:
 5. **Routes compile to an immutable per-method radix tree.** Precedence is static, then parameter, then wildcard, independent of registration order. The only synchronisation on the request path is one atomic pointer load.
 6. **OpenAPI 3.2.1** is the latest stable version. Constraints that JSON Schema cannot express appear as an `x-goflow-refinements` extension and as a diagnostic. They are never dropped silently.
 7. **Errors use RFC 9457 problem details**, with a stable `code` member and structured validation issues.
-8. **zog stays in a separate module.** The MVP ships only the boundary it plugs into.
+8. **zog, JSON Web Tokens, WebSockets, and OpenTelemetry are separate modules**, so the core keeps its zero dependencies.
 
 No performance claim is made anywhere in this document. [Section 14](#14-performance-and-benchmark-plan) defines how to measure.
 
@@ -79,10 +79,12 @@ No performance claim is made anywhere in this document. [Section 14](#14-perform
 
 ### 2.2 Non-goals for the MVP
 
+> Static files, uploads, WebSockets, streams, and more were added before the first release. [`feature-design.md`](feature-design.md) describes them and the decisions behind them.
+
 - Client SDK generation, or any client code.
 - TypeScript-style `z.infer`. Goflow does not derive Go types from runtime schema values.
 - Dynamic route registration.
-- Replacing every feature of a general web framework: templates, sessions, static files, WebSockets, and uploads are out.
+- Replacing every feature of a general web framework: templates and sessions are out.
 - Codecs other than JSON for procedures. Raw handlers may write anything.
 - Bundled documentation UI assets.
 - fasthttp support.
@@ -910,6 +912,7 @@ Every criterion is written so that one automated test can decide it. All require
 | RESP-1 | `Responses` | The type of the value selects status and schema. Other types are a 500, and mistakes in the list are reported by `Finalize` |
 | STREAM-1 to STREAM-8 | Streams | Values are checked and sent at once. Errors before the first value are responses, later ones an event. Disconnected and slow clients end the handler without a reported failure. A stopping server ends streams, waits for their cleanup, and does not cut them. One event is encoded once for all clients |
 | WS-1 to WS-6 | Module `adapters/websocket` | Messages are checked in both directions. Every end has the right close code, also when the server stops. Other websites are refused. Dead clients are found, and busy handlers are not taken for them |
+| OTEL-1, OTEL-2 | Module `adapters/otel` | Every request gives one span and one count, with the final status also for errors and panics. Routes and methods in them come from a fixed set. The query is not recorded |
 | LC-6 | No locks on the request path | A test-only build shows that dispatch performs one atomic load and no mutex operation; review confirms it |
 | LC-7 | `Run` | An invalid router or an address in use is returned as an error, and nothing is served. When asked to stop, it finishes running requests and returns nil, or an error if they take longer than the limit |
 
@@ -2009,7 +2012,7 @@ The owner then approved the values that are now in Section 14.2:
 | Checked output | At most 1.75× | At most 2.75× |
 | End to end | At most 1.25× the median latency | The same with one connection; at least 80% of the throughput under load |
 
-After the JSON scanner and the direct matching of paths, a second run met all of them, and also the original target against `ServeMux`: 0.61× to 0.97× `ServeMux`, 75 to 151 ns more than bunrouter, 1.48× `json.Unmarshal` for input, and 1.9× for checked output. Requests over real connections were not measured again, because that part of the run was too unsteady.
+The last run, with all features of 0.1.0-rc.1 in the code, met all of them: 67 to 119 ns more than bunrouter, 0.58× to 0.96× `ServeMux`, 1.31× `json.Unmarshal` for input, 1.93× for checked output, and over real connections 0.99× the median latency and 94% to 106% of the throughput of a handler written by hand.
 
 **CI.** Allocation targets are enforced with `testing.AllocsPerRun`. Time is reported but does not fail the build, because shared runners are too noisy.
 
@@ -2227,6 +2230,7 @@ goflow/
 │   └── openapi/              # document model and generator
 ├── adapters/
 │   ├── jwt/                  # separate module
+│   ├── otel/                 # separate module
 │   ├── websocket/            # separate module
 │   └── zog/                  # separate module
 ├── benchmarks/               # separate module; bunrouter and Fiber live here
@@ -2296,7 +2300,6 @@ Steps 1, 2, and 4 are independent and can proceed in parallel. Step 3 alone is a
 | Enhancement | User value | Depends on | Architectural impact | Priority | MVP extension point |
 |---|---|---|---|---|---|
 | Client generation | Typed clients | Stable OpenAPI | External tool reading the document | High | No; the document is enough |
-| Tracing and metrics | Observability | Error hook, `RoutePattern` | Separate modules, because of OpenTelemetry | High | Yes: hook and pattern exist |
 | Tri-state optional type | PATCH semantics | Binder | Additive type | Medium | No |
 | Advanced hooks | Lifecycle customisation | Context | Before-write hook would affect buffering | Low | No |
 | Advanced caching | Lower load | Middleware, `ETag` | Additive | Low | No |
@@ -2447,7 +2450,7 @@ The core tests use the standard library only.
 
 ### 21.3 Definition of done for the MVP
 
-Checked for the release 0.1.0:
+Checked for the release 0.1.0-rc.1:
 
 - [x] Every criterion in [Section 6](#6-functional-requirements-and-acceptance-criteria) has a test whose name contains its ID or that is listed in [Section 21.4](#214-tests-with-other-names).
 - [x] The rows in [Section 15](#15-edge-cases) have tests; those without one of their own were added in `TestEdgeCases`.
@@ -2456,7 +2459,7 @@ Checked for the release 0.1.0:
 - [x] `go list -m all` in the core module lists only the module itself.
 - [x] Statement coverage is at least 90 % in `internal/route` and `z`.
 - [x] The example document passes OA-1 and renders in the pinned Scalar and Swagger UI versions (manual check).
-- [ ] The benchmark report includes every disclosure item of [Section 14.5](#145-methodology). *The runs were shorter than required, and requests over real connections were not measured after the last improvements. The report says so.*
+- [ ] The benchmark report includes every disclosure item of [Section 14.5](#145-methodology). *The runs were shorter than required. The report says so.*
 - [x] Every exported identifier has a doc comment.
 
 ### 21.4 Tests with other names
