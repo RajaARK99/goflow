@@ -220,7 +220,12 @@ func (c *JSONSchemas) reference(n *node, path string) *ordered.Object {
 		}
 		d = &definition{meta: n.meta, busy: true, checked: []*node{n}}
 		c.defs[id] = d
+		// Recursion through a definition is fine, also if the conversion
+		// started with a schema inside it.
+		inline := c.inline
+		c.inline = nil
 		d.out = c.documented(n, id, false)
+		c.inline = inline
 		d.rules = c.compare(n)
 		for _, other := range d.later { // may grow, but one round is enough
 			c.check(d, other, path)
@@ -258,9 +263,10 @@ func (c *JSONSchemas) check(d *definition, n *node, path string) {
 // compare returns the rules of n in a form that can be compared. Their
 // limitations were reported with the definition.
 func (c *JSONSchemas) compare(n *node) []byte {
-	reported := c.limitations
+	reported, inline := c.limitations, c.inline
+	c.inline = nil
 	rules := encode(c.rules(n, n.meta.ID, false))
-	c.limitations = reported
+	c.limitations, c.inline = reported, inline
 	return rules
 }
 

@@ -64,7 +64,7 @@ func shapes(circle, square string) *z.UnionSchema {
 	})
 }
 
-func exampleAPI(t testing.TB) *goflow.Router {
+func exampleAPI(t testing.TB, version string) *goflow.Router {
 	roles := z.Enum([]role{"admin", "member"}).Meta(z.Meta{ID: "Role", Description: "What the user may do"})
 	var userSchema *z.ObjectSchema
 	lazy := z.Lazy(func() z.Schema { return userSchema })
@@ -75,7 +75,7 @@ func exampleAPI(t testing.TB) *goflow.Router {
 	taken := goflow.NewError(409, "email_taken", "Email is taken")
 
 	api := goflow.New(goflow.WithOpenAPI(goflow.OpenAPIConfig{
-		Path: "/openapi.json", Title: "Users", Version: "1.0.0", Servers: []string{"https://api.example.com/v1"},
+		Path: "/openapi.json", SpecVersion: version, Title: "Users", Version: "1.0.0", Servers: []string{"https://api.example.com/v1"},
 		SecuritySchemes: map[string]goflow.SecurityScheme{
 			"bearer": {Type: "http", Scheme: "bearer"},
 			"key":    {Type: "apiKey", In: "header", Name: "X-Key"},
@@ -117,6 +117,14 @@ func exampleAPI(t testing.TB) *goflow.Router {
 		r.Field(&in.More, z.Array(z.File().Types("image/*", "text/plain")).Optional())
 	}), goflow.Multipart(), goflow.FromCookie("theme", "theme")).
 		Handler(func(*goflow.Context, upload) (goflow.None, error) { return goflow.None{}, nil }))
+	api.GET("/reports/:id", goflow.Procedure().Input(z.Object(z.Field("id", z.Int()))).
+		Check(func(*goflow.Context, map[string]int) error { return nil }).
+		Responses(
+			goflow.On[user](200, userSchema, goflow.ToHeader("name", "X-Name")),
+			goflow.On[map[string]string](202, z.Record(z.String(), z.String())),
+			goflow.On[goflow.None](204, nil),
+		).
+		Handler(func(*goflow.Context, map[string]int) (any, error) { return goflow.None{}, nil }))
 	api.POST("/form", goflow.Procedure().Input(z.For[struct {
 		Name string `json:"name"`
 	}](), goflow.Form()).Handler(func(*goflow.Context, struct {
@@ -135,44 +143,54 @@ func exampleAPI(t testing.TB) *goflow.Router {
 // The official schemas cover the structure of the document, including, with
 // schema-base, the schema objects in it.
 func TestOA1_DocumentIsValid(t *testing.T) {
-	c := jsonschema.NewCompiler()
-	for _, f := range []string{"schema_2026-11-12", "schema-base_2026-11-12", "meta_2026-02-26", "dialect_2026-02-26"} {
-		b, err := os.ReadFile("testdata/" + f + ".json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := c.AddResource("https://spec.openapis.org/oas/3.2/"+strings.Replace(f, "_", "/", 1), doc); err != nil {
-			t.Fatal(err)
-		}
-	}
-	official, err := c.Compile("https://spec.openapis.org/oas/3.2/schema-base/2026-11-12")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := exampleAPI(t).OpenAPI()
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := official.Validate(doc); err != nil {
-		t.Errorf("%v\n%s", err, b)
-	}
-	doc.(map[string]any)["paths"].(map[string]any)["/users"].(map[string]any)["post"].(map[string]any)["responses"] = "broken"
-	if official.Validate(doc) == nil {
-		t.Error("the check accepts a broken document")
+	for version, files := range map[string][]string{
+		"3.2": {"schema-base_2026-11-12", "schema_2026-11-12", "meta_2026-02-26", "dialect_2026-02-26"},
+		"3.1": {"schema-base_2026-11-05", "schema_2026-11-05", "meta_2024-11-10", "dialect_2024-11-10"},
+	} {
+		t.Run(version, func(t *testing.T) {
+			at := "https://spec.openapis.org/oas/" + version + "/"
+			c := jsonschema.NewCompiler()
+			for _, f := range files {
+				b, err := os.ReadFile("testdata/" + f + ".json")
+				if err != nil {
+					t.Fatal(err)
+				}
+				doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := c.AddResource(at+strings.Replace(f, "_", "/", 1), doc); err != nil {
+					t.Fatal(err)
+				}
+			}
+			official, err := c.Compile(at + strings.Replace(files[0], "_", "/", 1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := exampleAPI(t, version).OpenAPI()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(string(b), `{"openapi":"`+version+".") {
+				t.Errorf("%.30s", b)
+			}
+			doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := official.Validate(doc); err != nil {
+				t.Errorf("%v\n%s", err, b)
+			}
+			doc.(map[string]any)["paths"].(map[string]any)["/users"].(map[string]any)["post"].(map[string]any)["responses"] = "broken"
+			if official.Validate(doc) == nil {
+				t.Error("the check accepts a broken document")
+			}
+		})
 	}
 }
 
-// Every reference must lead somewhere.
 func TestReferencesResolve(t *testing.T) {
-	b, err := exampleAPI(t).OpenAPI()
+	b, err := exampleAPI(t, "").OpenAPI()
 	if err != nil {
 		t.Fatal(err)
 	}

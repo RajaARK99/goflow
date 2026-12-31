@@ -378,6 +378,32 @@ var ping = goflow.Procedure().Handler(
 	})
 ```
 
+### Checks, headers, and several responses
+
+```go
+Check(func(ctx *goflow.Context, in GetReport) error {
+	if !owns(users.Principal(ctx), in.ID) {
+		return ErrNotYours
+	}
+	return nil
+}).
+Responses(
+	goflow.On[Report](http.StatusOK, z.For[Report](), goflow.ToHeader("etag", "ETag")),
+	goflow.On[Job](http.StatusAccepted, z.For[Job]()), // not ready yet
+).
+Handler(func(ctx *goflow.Context, in GetReport) (any, error) {
+	report, progress := load(in.ID)
+	if progress < 100 {
+		return Job{progress}, nil
+	}
+	return report, nil
+})
+```
+
+- **`Check`** runs when the input is valid and before the handler. It is the place for questions such as whether this user may see this report.
+- **`Responses`** declares several successful responses. The handler returns `any` or another interface, and the type of the value selects the response. Use `goflow.On[goflow.None](204, nil)` for one without a body.
+- **`ToHeader`** sends a field of the output as a header instead of in the body. It also works with `Output`.
+
 ## Forms, files, and cookies
 
 `goflow.Multipart()` reads the body from a form that can contain files, and `goflow.Form()` from an ordinary HTML form. The schema works as usual:
@@ -716,7 +742,14 @@ signup := goflow.Procedure().
 - `Auth` documents itself. `Security` only documents, for authentication that happens elsewhere, such as in a gateway.
 - What the document cannot express, such as a `Refine` rule, is listed by `api.Diagnostics()`. `Strict: true` makes it an error.
 - `goflow.Hidden()` leaves a route out.
+- `SpecVersion: "3.1"` writes an OpenAPI 3.1 document for tools that do not support 3.2.
 - To show the document in Scalar or Swagger UI, copy a page from [`examples/docsui`](examples/docsui).
+
+Other tools can generate clients from the document. This one makes types for TypeScript, and works with both versions:
+
+```sh
+npx openapi-typescript http://localhost:8080/openapi.json -o api.ts
+```
 
 ## Testing
 

@@ -905,6 +905,9 @@ Every criterion is written so that one automated test can decide it. All require
 | BODY-1 | `WithBodyTimeout` | A body that stops arriving gives 408. The time of the handler does not count, and the connection stays usable |
 | COOKIE-1 | Cookies | `SetCookie` is safe by default and refuses values that browsers refuse. `FromCookie` checks input |
 | STATIC-1 | `Static` | Files are served with caching headers. Paths outside the directory, dotfiles, and lists of files are 404 |
+| CHECK-1 | `Check` | Runs after validation and before the handler, in order. A wrong input type is reported by `Finalize` |
+| OUTH-1 | `ToHeader` | The field is in the header and not in the body. Absent and null fields give no header, and line breaks a 500 |
+| RESP-1 | `Responses` | The type of the value selects status and schema. Other types are a 500, and mistakes in the list are reported by `Finalize` |
 | LC-6 | No locks on the request path | A test-only build shows that dispatch performs one atomic load and no mutex operation; review confirms it |
 | LC-7 | `Run` | An invalid router or an address in use is returned as an error, and nothing is served. When asked to stop, it finishes running requests and returns nil, or an error if they take longer than the limit |
 
@@ -1009,6 +1012,7 @@ Every criterion is written so that one automated test can decide it. All require
 | OA-8 | Optional and nullable | The four combinations in [Section 7.4](#74-optional-nullable-and-default) generate the listed output |
 | OA-9 | Deterministic | Two processes generate byte-identical documents |
 | OA-10 | Endpoint | Served only when `Path` is set, with `application/json`, an `ETag`, and 304 for a matching `If-None-Match` |
+| OA-12 | OpenAPI 3.1 | With `SpecVersion: "3.1"` the document is valid under the official 3.1 schema. What only 3.2 has is left out and reported |
 | OA-11 | Runtime and document agree | For a table of values, a JSON Schema 2020-12 validator (test-only module) and Goflow give the same verdict, except for the documented exceptions |
 | DOC-1 | UI is optional | Without `WithOpenAPI`, everything else works. The core module contains no HTML, CSS, or JavaScript |
 
@@ -2210,6 +2214,7 @@ goflow/
 ├── auth/                     # bearer tokens, basic, API keys, cookies
 ├── middleware/               # request ID, compression, rate limit, timeout
 ├── external.go               # ExternalSchema boundary
+├── output.go                 # Check, ToHeader, Responses
 ├── openapi.go                # OpenAPIConfig, endpoint
 ├── *_test.go                 # beside the code they test
 ├── example_test.go
@@ -2290,7 +2295,6 @@ Steps 1, 2, and 4 are independent and can proceed in parallel. Step 3 alone is a
 | Tracing and metrics | Observability | Error hook, `RoutePattern` | Separate modules, because of OpenTelemetry | High | Yes: hook and pattern exist |
 | Streaming and SSE | Long responses | Response writer | Needs a streaming output kind; per-event validation; 3.2 `itemSchema` | Medium | No; raw handlers can stream today |
 | Tri-state optional type | PATCH semantics | Binder | Additive type | Medium | No |
-| Input-aware middleware | Checks on typed input | Procedures | New typed hook between decode and handler | Medium | No |
 | Advanced hooks | Lifecycle customisation | Context | Before-write hook would affect buffering | Low | No |
 | Advanced caching | Lower load | Middleware, `ETag` | Additive | Low | No |
 | WebSockets | Bidirectional traffic | `ResponseController` hijack | Separate module | Low | No; `FromHTTP` works |

@@ -1,6 +1,6 @@
 # Design: remaining features for v0.1.0
 
-Status: **approved on 2026-12-31.** Stages 1 to 4 are built; the text describes them as built. For the other stages, API names are proposals.
+Status: **approved on 2026-12-31.** Stages 1 to 5 are built; the text describes them as built. For the other stages, API names are proposals.
 
 ## 1. Rules for every feature
 
@@ -187,7 +187,7 @@ watch := goflow.Procedure().
 | OpenAPI 3.1 | `OpenAPIConfig.SpecVersion: "3.1"`, because many tools do not read 3.2 yet |
 | Slow request bodies | `goflow.WithBodyTimeout(d)`, 30 seconds by default, closes the gap that `Run` has today. A large body may take longer if it arrives with 16 KB per second |
 
-**Client code.** I advise against a generator of our own. TypeScript generators for OpenAPI already exist, and a second one would be a project as large as Goflow. OpenAPI 3.1 output makes them usable. An example will show one.
+**Client code.** I advise against a generator of our own. TypeScript generators for OpenAPI already exist, and a second one would be a project as large as Goflow. OpenAPI 3.1 output makes them usable. `openapi-typescript` 7.13 was tried with documents of both versions: the client compiles, and wrong types do not.
 
 ## 8. Performance risks and how they are avoided
 

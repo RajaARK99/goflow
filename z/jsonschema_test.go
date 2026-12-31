@@ -215,3 +215,13 @@ func TestCollisionInsideItself(t *testing.T) {
 		t.Errorf("error %v", err)
 	}
 }
+
+// The conversion may start with a field of a recursive definition.
+func TestFieldsOfARecursiveDefinition(t *testing.T) {
+	var tree *z.ObjectSchema
+	tree = z.Object(z.Field("kids", z.Array(z.Lazy(func() z.Schema { return tree })))).Meta(z.Meta{ID: "Tree"})
+	c := z.NewJSONSchemas("#/")
+	if f := c.Fields(tree); string(f[0].Schema) != `{"type":"array","items":{"$ref":"#/Tree"}}` || c.Err() != nil {
+		t.Errorf("%s, %v", f[0].Schema, c.Err())
+	}
+}
