@@ -1,9 +1,9 @@
 # Benchmarks
 
-This module compares Goflow with `net/http` and its `ServeMux`, [chi](https://github.com/go-chi/chi), [bunrouter](https://github.com/uptrace/bunrouter), and [Fiber](https://github.com/gofiber/fiber). It is separate from Goflow, so the competitors are not dependencies of Goflow.
+This module compares Goflow with `net/http` and its `ServeMux`, [chi](https://github.com/go-chi/chi), [Echo](https://github.com/labstack/echo), [bunrouter](https://github.com/uptrace/bunrouter), and [Fiber](https://github.com/gofiber/fiber). It is separate from Goflow, so the competitors are not dependencies of Goflow.
 
 ```sh
-./run.sh my-computer          # 10 rounds of 0.5 s, then real connections; about 25 minutes
+./run.sh my-computer          # 10 rounds of 0.5 s, then real connections; about 30 minutes
 go test -bench Routing .      # one group, quickly
 ```
 
@@ -15,44 +15,45 @@ go test -bench Routing .      # one group, quickly
 |---|---|
 | Computer | Laptop, Intel Core i5-1135G7 (4 cores, 8 threads), 16 GB, on mains power |
 | System | Linux container (Docker Desktop, WSL 2, kernel 6.6.87) on Windows 11, 8 threads and 7 GB available |
-| Software | Go 1.27.5, chi 5.5.0, bunrouter 1.0.23, Fiber 3.8.0 with fasthttp 1.83.0 |
+| Software | Go 1.27.5, chi 5.5.0, Echo 5.5.0, bunrouter 1.0.23, Fiber 3.8.0 with fasthttp 1.83.0 |
 
-The numbers are medians of 10 rounds of [`2026-12-31-features`](results/2026-12-31-features), which was made with all features of 0.1.0-rc.1 in the code. Two older runs show the way there: [`2026-12-31-first`](results/2026-12-31-first), and [`2026-12-31-scanner`](results/2026-12-31-scanner) after the JSON scanner and the direct matching of paths. **Compare numbers within a run, not between runs**, because the laptop was not equally warm.
+The numbers are medians of 10 rounds of [`2026-12-31-direct`](results/2026-12-31-direct), made after 0.1.0 with the JSON code that will be in 0.2.0. Older runs show the way there: [`first`](results/2026-12-31-first), [`scanner`](results/2026-12-31-scanner) after the JSON scanner and the direct matching of paths, and [`features`](results/2026-12-31-features), whose code is that of 0.1.0. **Compare numbers within a run, not between runs**: in this one the laptop was about 20% slower than in `features`.
 
 **A thin laptop is not a good place to measure.** Trust the large differences, not the small ones.
 
 ### Against the targets
 
-The targets are those of section 14.2 of the [specification](../docs/goflow-specification.md). All are met.
+The targets are those of section 14.2 of the [specification](../docs/goflow-specification.md).
 
 | Target | Result |
 |---|---|
 | Routing: at most 1 allocation | 1 |
-| Routing: at most 250 ns more than bunrouter | 67 to 119 ns |
-| Routing: at most 1.25× `ServeMux` | 0.58× to 0.96× |
+| Routing: at most 250 ns more than bunrouter | 83 to 148 ns |
+| Routing: at most 1.25× `ServeMux` | 0.61× to 0.97× |
 | Native middleware: no allocations | 0 |
 | `WrapHTTP`: at most 4 allocations per layer | 4 |
-| Input, 1 KB: at most 2.0× `json.Unmarshal`, 3 more allocations | 1.31×, none |
-| Checked output, 1 KB: at most 2.75× unchecked, 1 more allocation | 1.93×, none |
-| No output schema: like a raw handler | 6.0 and 5.7 µs |
-| Real connections: at most 1.25× the median latency with 1 connection | 0.99× |
-| Real connections: at least 80% of the throughput with 64 and 256 | 106% and 94% |
+| Input, 1 KB: at most 2.0× `json.Unmarshal` | 0.50× |
+| Input: at most 3 more allocations | **Missed here: 20 more.** `encoding/json` remembers short texts, and the benchmark always sends the same ones. With new texts it is 1 more, which a test checks. |
+| Checked output, 1 KB: at most 2.75× unchecked, 1 more allocation | 0.64×, none |
+| No output schema: like a raw handler | 6.7 and 6.6 µs |
+| Real connections: at most 1.25× the median latency with 1 connection | 1.00× |
+| Real connections: at least 80% of the throughput with 64 and 256 | 160% and 163% |
 
 ### Routing
 
 Nanoseconds per request. The handler reads the parameters.
 
-| | Goflow | chi | bunrouter | `ServeMux` |
-|---|---|---|---|---|
-| 1 static route | 144 | 275 | 25 | 200 |
-| 50 static routes | 142 | 327 | 39 | 202 |
-| 500 static routes | 171 | 391 | 55 | 218 |
-| 1 parameter | 146 | 592 | 50 | 153 |
-| 5 parameters | 293 | 905 | 226 | 508 |
-| GitHub-like routes | 242 | 697 | 149 | 329 |
-| Allocations | 1 | 2 to 4 | 0 | 0 to 4 |
+| | Goflow | chi | Echo | bunrouter | `ServeMux` |
+|---|---|---|---|---|---|
+| 1 static route | 177 | 341 | 89 | 29 | 228 |
+| 50 static routes | 173 | 405 | 94 | 45 | 238 |
+| 500 static routes | 199 | 462 | 107 | 65 | 247 |
+| 1 parameter | 182 | 747 | 90 | 64 | 188 |
+| 5 parameters | 364 | 1,112 | 207 | 281 | 601 |
+| GitHub-like routes | 297 | 856 | 148 | 168 | 386 |
+| Allocations | 1 | 2 to 4 | 0 | 0 | 0 to 4 |
 
-Goflow allocates a `Context` for every request and does not reuse it, so that a handler that keeps one cannot see the data of another request. bunrouter allocates nothing. With 1 KB of input and output, a whole request takes about 30,000 ns.
+Goflow allocates a `Context` for every request and does not reuse it, so that a handler that keeps one cannot see the data of another request. Echo reuses its own, and bunrouter allocates nothing. With 1 KB of input and output, a whole request takes about 13,000 ns.
 
 ### Validation
 
@@ -60,14 +61,16 @@ Microseconds. "By hand" uses `encoding/json` with `DisallowUnknownFields` and wr
 
 | Input | `json.Unmarshal` only | By hand | Goflow |
 |---|---|---|---|
-| 100 B | 1.4 | 3.0 | 2.0 |
-| 1 KB | 11.5 | 16.4 | 15.1 |
-| 10 KB | 107 | 140 | 145 |
-| 100 KB | 1,062 | 1,354 | 1,493 |
-| 1 KB, first field invalid | – | 16.0 | 7.3 |
-| 1 KB, 100 unknown fields | – | 33.6 | 26.6 |
+| 100 B | 1.6 | 3.5 | 0.8 |
+| 1 KB | 13.6 | 20.0 | 6.9 |
+| 10 KB | 129 | 171 | 67 |
+| 100 KB | 1,251 | 1,604 | 638 |
+| 1 KB, first field invalid | – | 18.6 | 8.7 |
+| 1 KB, 100 unknown fields | – | 39.0 | 32.9 |
 
-A list of 10 objects of about 60 bytes takes 6.3 µs with one type, 10.0 µs as a discriminated union of 4 types, and 40.1 µs as a plain union, where the fourth variant is the right one. **Prefer discriminated unions.**
+Goflow is faster than `json.Unmarshal` because it reads the text once, knows the type in advance, and leaves rare cases to slower code.
+
+A list of 10 objects of about 60 bytes takes 3.2 µs with one type, 9.9 µs as a discriminated union of 4 types, and 41.9 µs as a plain union, where the fourth variant is the right one ([`union.txt`](results/2026-12-31-direct/union.txt)). **Prefer discriminated unions.**
 
 ### Whole requests without a network
 
@@ -75,31 +78,35 @@ Microseconds for `POST /orders` with the same input and output.
 
 | | By hand | Goflow, input checked | Goflow, input and output checked |
 |---|---|---|---|
-| 100 B | 4.8 | 4.5 | 5.3 |
-| 1 KB | 24.3 | 23.2 | 29.7 |
-| 10 KB | 205 | 204 | 267 |
-| 100 KB | 1,978 | 2,169 | 2,684 |
+| 100 B | 5.7 | 3.6 | 2.9 |
+| 1 KB | 30.2 | 15.7 | 13.1 |
+| 10 KB | 255 | 138 | 116 |
+| 100 KB | 2,465 | 1,425 | 1,377 |
+
+With an output schema, a response is written by Goflow's own code, and without one by `encoding/json`. So the check does not slow a request down here.
 
 ### Whole requests over real connections
 
 `POST /orders` with 1 KB in and out. The load generator runs on the same computer. Medians of 5 runs of 5 seconds. "Goflow" also checks the output, which nobody else does; "input only" does the same work as the others.
 
-| Connections | | Goflow | Goflow, input only | `net/http` | chi | bunrouter | Fiber | Fiber, `Immutable` |
-|---|---|---|---|---|---|---|---|---|
-| 1 | requests/s | 4,943 | 4,505 | 4,719 | 4,481 | 5,050 | 5,742 | 5,843 |
-| | median / p99, µs | 200 / 309 | 207 / 422 | 202 / 388 | 209 / 434 | 195 / 314 | 170 / 288 | 169 / 245 |
-| 64 | requests/s | 26,124 | 27,693 | 24,661 | 24,502 | 24,818 | 36,600 | 34,917 |
-| | median / p99, ms | 1.7 / 10.5 | 1.6 / 10.1 | 1.2 / 12.4 | 1.2 / 12.7 | 1.2 / 12.2 | 1.1 / 9.5 | 1.1 / 10.0 |
-| 256 | requests/s | 30,515 | 33,400 | 32,557 | 31,971 | 32,354 | 45,022 | 43,206 |
-| | median / p99, ms | 3.7 / 45.2 | 3.2 / 41.9 | 2.2 / 44.2 | 2.2 / 45.3 | 2.1 / 44.5 | 3.4 / 33.8 | 3.3 / 35.2 |
+| Connections | | Goflow | Goflow, input only | `net/http` | chi | Echo | bunrouter | Fiber | Fiber, `Immutable` |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | requests/s | 4,223 | 4,137 | 4,298 | 4,257 | 3,938 | 3,441 | 4,999 | 4,998 |
+| | median / p99, µs | 221 / 498 | 226 / 533 | 220 / 493 | 215 / 484 | 239 / 556 | 272 / 673 | 189 / 417 | 189 / 443 |
+| 64 | requests/s | 29,905 | 27,625 | 18,648 | 19,066 | 21,622 | 20,271 | 32,457 | 30,021 |
+| | median / p99, ms | 1.4 / 9.6 | 1.6 / 9.8 | 1.7 / 15.8 | 1.6 / 15.9 | 1.4 / 14.4 | 1.5 / 14.6 | 1.2 / 10.7 | 1.3 / 11.6 |
+| 256 | requests/s | 36,952 | 31,040 | 22,645 | 22,946 | 22,586 | 26,409 | 34,449 | 34,771 |
+| | median / p99, ms | 2.8 / 39.2 | 3.4 / 44.6 | 3.5 / 67.6 | 3.2 / 65.4 | 3.6 / 68.2 | 2.7 / 56.6 | 4.2 / 44.6 | 3.9 / 44.3 |
 
-- **Goflow, chi, bunrouter, and plain `net/http` are within about 10% of each other.** Single runs differ by up to 30%, so this is no ranking: with one connection, Goflow even came out faster with the output check than without. The router hardly matters once there is a connection and JSON.
-- Fiber does not use `net/http` but fasthttp, so its lead of 22 to 48% over plain `net/http` is that of the HTTP server, not of its router.
-- With 64 and 256 connections the computer is saturated, and the load generator competes with the server for the processor. The latencies then mostly show waiting.
+- **With one connection, all except Fiber are about equally fast.** Most of that time goes into the connection, and single runs differ by up to 50%, so this is no ranking.
+- **With 64 and 256 connections, Goflow answers 38 to 64% more requests than `net/http`, chi, Echo, and bunrouter**, and about as many as Fiber. The computer is saturated then, so what counts is the work for each request.
+- **That lead comes from reading and writing JSON, not from the router.** The others use `encoding/json`, as most applications do. With a faster JSON library they would come closer.
+- Fiber does not use `net/http` but fasthttp, which is a faster HTTP server.
+- The load generator competes with the server for the processor, so the latencies with 64 and 256 connections mostly show waiting.
 
 ### Features
 
-What a request costs in addition, compared with the same route without the feature.
+What a request costs in addition, compared with the same route without the feature. These numbers are from `features`.
 
 | Feature | Time | Allocations |
 |---|---|---|

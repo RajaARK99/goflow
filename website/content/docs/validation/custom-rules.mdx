@@ -65,6 +65,8 @@ var BookingSchema = z.For(func(b *Booking, r *z.Rules) {
 })
 ```
 
+A function may be called more than once for the same value, so it should only look at it and not change anything.
+
 <Callout>
 Rules are for the shape of the data. "Is this email already taken?" needs the database: ask it in the [handler or in `Check`](/docs/basics/responses#check-before-the-handler), and return an [error](/docs/basics/errors).
 </Callout>

@@ -44,7 +44,7 @@ const (
 
 func main() {
 	server := flag.String("server", "", "path of the server binary")
-	kinds := flag.String("kinds", "goflow,goflow-input,nethttp,chi,bunrouter,fiber,fiber-immutable", "contestants")
+	kinds := flag.String("kinds", "goflow,goflow-input,nethttp,chi,echo,bunrouter,fiber,fiber-immutable", "contestants")
 	conns := flag.String("conns", "1,64,256", "numbers of connections")
 	rounds := flag.Int("rounds", defaultRounds, "rounds; the contestants alternate within a round")
 	warm := flag.Duration("warm", defaultWarm, "warm-up of each run")

@@ -28,7 +28,7 @@ A published version cannot be changed: Go's module mirror keeps it, even if the 
 scripts/check.sh --race   # the race detector needs a C compiler, for example in a Linux container
 ```
 
-Run each fuzz target for ten minutes, for example `go test ./z -run '^$' -fuzz '^FuzzSyntax$' -fuzztime 10m -fuzzminimizetime 20x`. Without the last option, Go can spend most of the time on shortening its samples. The targets are `FuzzTreeAgainstReference` and `FuzzNormalize` in `internal/route`, `FuzzForm` in the root, and `FuzzParse`, `FuzzText`, `FuzzSyntax`, `FuzzEmail`, `FuzzUnion`, and `FuzzTag` in `z`.
+Run each fuzz target for ten minutes, for example `go test ./z -run '^$' -fuzz '^FuzzSyntax$' -fuzztime 10m -fuzzminimizetime 20x`. Without the last option, Go can spend most of the time on shortening its samples. The targets are `FuzzTreeAgainstReference` and `FuzzNormalize` in `internal/route`, `FuzzForm` in the root, and `FuzzParse`, `FuzzText`, `FuzzSyntax`, `FuzzEmail`, `FuzzUnion`, `FuzzTag`, `FuzzDirectRead`, `FuzzDirectField`, and `FuzzDirectWrite` in `z`.
 
 Before a final version, run both tests of `benchmarks/cmd/soak` in Linux, which take about an hour.
 

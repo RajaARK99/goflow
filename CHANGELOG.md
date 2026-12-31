@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org). Until 1.0.0, a minor version may contain breaking changes, which are listed here.
 
+## Unreleased
+
+### Changed
+
+- **Faster JSON.** Valid input is checked and stored in one pass, and output is checked while it is written. Before, both took two passes. Results, errors, and messages are the same.
+- A `Refine` or `SuperRefine` function may be called twice for invalid input, so it should not change anything. Before, this only happened inside unions.
+
 ## 0.1.0 - 2026-12-31
 
 The first release. It needs Go 1.27 or later. The API is that of the release candidate 0.1.0-rc.1.

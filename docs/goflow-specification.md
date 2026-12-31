@@ -1169,6 +1169,16 @@ Rules:
 
 Because decoding only ever sees names that were validated, the validator and the decoder cannot disagree about which member counts.
 
+**The direct path (since 0.2.0).** Most requests are valid, so that case has a path of its own. When a schema is compiled for a Go type, `z` also makes functions that check a value and store it in the struct, or check it and write it as JSON, in one pass (`z/direct.go`). They follow these rules:
+
+- **They never report an issue.** Whatever is invalid, or too rare to be worth code of its own, makes them give up. The steps above then start from the beginning, so issues have one source.
+- **They accept nothing that the walk refuses, and give the same value and the same bytes.** `FuzzDirectRead`, `FuzzDirectField`, and `FuzzDirectWrite` compare the two.
+- They use `reflect` and no `unsafe`, and no code is generated.
+- Unions, transforms, files, maps, `any`, and types with a JSON form of their own are left to the walk, but only that part of the data.
+- A nested refinement of a type that contains pointers, slices, or maps also gets its own copy from the walk, so that it cannot change the result.
+
+The price is that invalid data is read twice up to its first mistake, and that refinements can be called twice for it.
+
 **Why this is necessary (verified with Go 1.27.5):**
 
 | Input to ``struct{ Age int `json:"age"` }`` | v1 behaviour |
@@ -2013,6 +2023,8 @@ The owner then approved the values that are now in Section 14.2:
 | End to end | At most 1.25× the median latency | The same with one connection; at least 80% of the throughput under load |
 
 The last run, with all features of 0.1.0-rc.1 in the code, met all of them: 67 to 119 ns more than bunrouter, 0.58× to 0.96× `ServeMux`, 1.31× `json.Unmarshal` for input, 1.93× for checked output, and over real connections 0.99× the median latency and 94% to 106% of the throughput of a handler written by hand.
+
+With the direct path of [Section 7.6](#76-decoding-pipeline-and-json-profile), input takes 0.50× `json.Unmarshal`, and checked output 0.64× unchecked output. The target for allocations is met with new texts (1 more), but not in the benchmark (20 more), because `encoding/json` remembers the short texts that the benchmark repeats.
 
 **CI.** Allocation targets are enforced with `testing.AllocsPerRun`. Time is reported but does not fail the build, because shared runners are too noisy.
 

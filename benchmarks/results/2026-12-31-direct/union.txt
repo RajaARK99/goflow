@@ -1,0 +1,36 @@
+# After go-bench.txt, with commit ab45806f168c7ed3745f2cafccbb6046258f9cdc, which changed lists of unions.
+goos: linux
+goarch: amd64
+pkg: github.com/RajaARK99/goflow/benchmarks
+cpu: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+BenchmarkUnion/one-type-8         	  134350	      4811 ns/op	    1880 B/op	      36 allocs/op
+BenchmarkUnion/one-type-8         	  119008	      4205 ns/op	    1880 B/op	      36 allocs/op
+BenchmarkUnion/one-type-8         	  157030	      3654 ns/op	    1880 B/op	      36 allocs/op
+BenchmarkUnion/one-type-8         	  198847	      3114 ns/op	    1880 B/op	      36 allocs/op
+BenchmarkUnion/one-type-8         	  198344	      3303 ns/op	    1880 B/op	      36 allocs/op
+BenchmarkUnion/one-type-8         	  167685	      3191 ns/op	    1880 B/op	      36 allocs/op
+BenchmarkUnion/one-type-8         	  200341	      3099 ns/op	    1880 B/op	      36 allocs/op
+BenchmarkUnion/one-type-8         	  231270	      2559 ns/op	    1880 B/op	      36 allocs/op
+BenchmarkUnion/one-type-8         	  222410	      2575 ns/op	    1880 B/op	      36 allocs/op
+BenchmarkUnion/one-type-8         	  240544	      2571 ns/op	    1880 B/op	      36 allocs/op
+BenchmarkUnion/discriminated-4-8  	   67556	      8225 ns/op	    1507 B/op	      27 allocs/op
+BenchmarkUnion/discriminated-4-8  	   73632	      8087 ns/op	    1507 B/op	      27 allocs/op
+BenchmarkUnion/discriminated-4-8  	   74090	      8159 ns/op	    1506 B/op	      27 allocs/op
+BenchmarkUnion/discriminated-4-8  	   73339	      8256 ns/op	    1506 B/op	      27 allocs/op
+BenchmarkUnion/discriminated-4-8  	   73692	      8086 ns/op	    1507 B/op	      27 allocs/op
+BenchmarkUnion/discriminated-4-8  	   72139	     11558 ns/op	    1506 B/op	      27 allocs/op
+BenchmarkUnion/discriminated-4-8  	   35145	     17904 ns/op	    1506 B/op	      27 allocs/op
+BenchmarkUnion/discriminated-4-8  	   34174	     19308 ns/op	    1506 B/op	      27 allocs/op
+BenchmarkUnion/discriminated-4-8  	   33547	     15456 ns/op	    1507 B/op	      27 allocs/op
+BenchmarkUnion/discriminated-4-8  	   38439	     13623 ns/op	    1507 B/op	      27 allocs/op
+BenchmarkUnion/plain-4-8          	   13641	     43629 ns/op	   32540 B/op	     277 allocs/op
+BenchmarkUnion/plain-4-8          	   14299	     42117 ns/op	   32543 B/op	     277 allocs/op
+BenchmarkUnion/plain-4-8          	   14334	     41657 ns/op	   32536 B/op	     277 allocs/op
+BenchmarkUnion/plain-4-8          	   14613	     41418 ns/op	   32545 B/op	     277 allocs/op
+BenchmarkUnion/plain-4-8          	   14126	     42269 ns/op	   32547 B/op	     277 allocs/op
+BenchmarkUnion/plain-4-8          	   14324	     41632 ns/op	   32541 B/op	     277 allocs/op
+BenchmarkUnion/plain-4-8          	   14371	     41648 ns/op	   32535 B/op	     277 allocs/op
+BenchmarkUnion/plain-4-8          	   14799	     40250 ns/op	   32544 B/op	     277 allocs/op
+BenchmarkUnion/plain-4-8          	   14224	     43535 ns/op	   32546 B/op	     277 allocs/op
+BenchmarkUnion/plain-4-8          	   13690	     43352 ns/op	   32545 B/op	     277 allocs/op
+PASS

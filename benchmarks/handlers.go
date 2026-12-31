@@ -12,6 +12,7 @@ import (
 	"github.com/RajaARK99/goflow/benchmarks/internal/payload"
 	"github.com/go-chi/chi/v5"
 	"github.com/gofiber/fiber/v3"
+	"github.com/labstack/echo/v5"
 	"github.com/uptrace/bunrouter"
 )
 
@@ -66,6 +67,23 @@ func Chi() http.Handler {
 	r := chi.NewRouter()
 	r.Post("/orders", ByHand)
 	return r
+}
+
+// Echo does the work of ByHand.
+func Echo() http.Handler {
+	e := echo.New()
+	e.POST("/orders", func(c *echo.Context) error {
+		data, err := io.ReadAll(http.MaxBytesReader(c.Response(), c.Request().Body, maxBody))
+		if err != nil {
+			return c.NoContent(http.StatusBadRequest)
+		}
+		o, err := payload.Decode(data)
+		if err != nil {
+			return c.NoContent(http.StatusUnprocessableEntity)
+		}
+		return c.JSONBlob(http.StatusOK, payload.JSON(o))
+	})
+	return e
 }
 
 // GoflowInput is Goflow without the check of the output, which the others do

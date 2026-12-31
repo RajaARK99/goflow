@@ -10,6 +10,7 @@ require (
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/gofiber/fiber/v3 v3.8.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
+	github.com/labstack/echo/v5 v5.5.0
 	github.com/uptrace/bunrouter v1.0.23
 )
 

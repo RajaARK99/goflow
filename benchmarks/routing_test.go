@@ -9,6 +9,7 @@ import (
 
 	"github.com/RajaARK99/goflow"
 	"github.com/go-chi/chi/v5"
+	"github.com/labstack/echo/v5"
 	"github.com/uptrace/bunrouter"
 )
 
@@ -43,6 +44,20 @@ var contestants = []struct {
 			panic(err)
 		}
 		return r
+	}},
+	{"echo", func(patterns []string) http.Handler {
+		e := echo.New()
+		for _, p := range patterns {
+			names := paramNames(p)
+			e.GET(p, func(c *echo.Context) error {
+				for _, n := range names {
+					sink = c.Param(n)
+				}
+				c.Response().WriteHeader(200)
+				return nil
+			})
+		}
+		return e
 	}},
 	{"bunrouter", func(patterns []string) http.Handler {
 		r := bunrouter.New()

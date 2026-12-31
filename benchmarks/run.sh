@@ -26,7 +26,7 @@ go build -o "$bin/load.exe" ./cmd/load
 	echo "GOMAXPROCS: ${GOMAXPROCS:-default}, GOGC: ${GOGC:-default}"
 	echo "system:     $(uname -srm)"
 	echo "rounds:     $rounds, benchtime: $benchtime, load: ${*:-defaults}"
-	go list -m github.com/gofiber/fiber/v3 github.com/go-chi/chi/v5 github.com/uptrace/bunrouter github.com/valyala/fasthttp
+	go list -m github.com/gofiber/fiber/v3 github.com/labstack/echo/v5 github.com/go-chi/chi/v5 github.com/uptrace/bunrouter github.com/valyala/fasthttp
 } >"$out/environment.txt"
 
 : >"$out/go-bench.txt"
