@@ -76,6 +76,7 @@ func TestSnippets(t *testing.T) {
 	api.GET("/staff", goflow.Procedure().Auth(staff).Handler(func(*goflow.Context, goflow.None) (goflow.None, error) { return goflow.None{}, nil }))
 	api.GET("/ping", ping)
 	api.GET("/accounts/:id", getAccount(store{}))
+	api.GET("/reports2/:id", getReport(func(_ User, id int64) bool { return id != 3 }, func(id int64) (Report, int) { return Report{Text: "x", ETag: `"1"`}, int(id) * 100 }))
 	create := func(*goflow.Context, CreateOrder) (goflow.None, error) { return goflow.None{}, nil }
 	api.POST("/orders", goflow.Procedure().Input(CreateOrderSchema).Handler(create))
 	update := func(ctx *goflow.Context, in UpdateUser) (goflow.None, error) {
@@ -103,6 +104,9 @@ func TestSnippets(t *testing.T) {
 		{"GET", "/ping", "", "", 204, ""},
 		{"GET", "/accounts/1", "", "", 200, `{"id":1}`},
 		{"GET", "/accounts/2", "", "", 404, "account_not_found"},
+		{"GET", "/reports2/1", "secret", "", 200, `{"owner":"","text":"x"}`},
+		{"GET", "/reports2/0", "secret", "", 202, `{"progress":0}`},
+		{"GET", "/reports2/3", "secret", "", 403, "not_yours"},
 		{"POST", "/orders", "", order + `}`, 204, ""},
 		{"POST", "/orders", "", order + `,"discount":null}`, 204, ""},
 		{"POST", "/orders", "", strings.Replace(order, "12345", "1", 1) + `}`, 422, "Enter a 5-digit zip code"},

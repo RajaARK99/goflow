@@ -397,3 +397,42 @@ func files(api *goflow.Router) {
 func signIn(ctx *goflow.Context, sessionID string) error {
 	return ctx.SetCookie("sid", sessionID, goflow.CookieOptions{MaxAge: 24 * time.Hour})
 }
+
+type GetReport struct {
+	ID int64 `json:"id"`
+}
+
+type Report struct {
+	Owner string `json:"owner"`
+	Text  string `json:"text"`
+	ETag  string `json:"etag"`
+}
+
+type Job struct {
+	Progress int `json:"progress"`
+}
+
+var ErrNotYours = goflow.NewError(http.StatusForbidden, "not_yours", "This report belongs to somebody else")
+
+func getReport(owns func(User, int64) bool, load func(int64) (Report, int)) *goflow.Endpoint {
+	return goflow.Procedure().
+		Auth(users).
+		Input(z.For[GetReport]()).
+		Check(func(ctx *goflow.Context, in GetReport) error {
+			if !owns(users.Principal(ctx), in.ID) {
+				return ErrNotYours
+			}
+			return nil
+		}).
+		Responses(
+			goflow.On[Report](http.StatusOK, z.For[Report](), goflow.ToHeader("etag", "ETag")),
+			goflow.On[Job](http.StatusAccepted, z.For[Job]()), // not ready yet
+		).
+		Handler(func(ctx *goflow.Context, in GetReport) (any, error) {
+			report, progress := load(in.ID)
+			if progress < 100 {
+				return Job{progress}, nil
+			}
+			return report, nil
+		})
+}

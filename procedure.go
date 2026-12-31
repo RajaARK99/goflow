@@ -45,6 +45,9 @@ type ProcedureBuilder struct {
 	form      string // the content type, if the body is a form
 	status    int
 	problems  []error
+	checks    []any         // functions of the type func(*Context, I) error
+	headers   []fieldSource // output fields that are sent as headers
+	responses []Response    // instead of output and status
 
 	documentOnly bool
 
@@ -203,14 +206,20 @@ func (b ProcedureBuilder) Handler[I, O any](fn func(ctx *Context, in I) (O, erro
 		def: b, noInput: isNone[I](), noOutput: isNone[O](),
 		build: func(method string, params []string) (HandlerFunc, error) {
 			read, inErr := inputReader[I](b, method, params)
+			checks, checkErr := checksFor[I](b)
 			write, outErr := outputWriter[O](b)
-			if err := errors.Join(append(slices.Clone(b.problems), inErr, outErr)...); err != nil {
+			if err := errors.Join(append(slices.Clone(b.problems), inErr, checkErr, outErr)...); err != nil {
 				return nil, err
 			}
 			return func(c *Context) error {
 				var in I
 				if err := read(c, &in); err != nil {
 					return err
+				}
+				for _, check := range checks {
+					if err := check(c, in); err != nil {
+						return err
+					}
 				}
 				out, err := fn(c, in)
 				if err != nil {
@@ -225,6 +234,12 @@ func (b ProcedureBuilder) Handler[I, O any](fn func(ctx *Context, in I) (O, erro
 func isNone[T any]() bool { return reflect.TypeFor[T]() == reflect.TypeFor[None]() }
 
 func outputWriter[O any](b ProcedureBuilder) (func(*Context, O) error, error) {
+	if b.responses != nil {
+		return responsesWriter[O](b)
+	}
+	if err := checkOutputHeaders[O](b); err != nil {
+		return nil, err
+	}
 	status := b.status
 	if isNone[O]() {
 		if b.output != nil || b.extOutput != nil {
@@ -257,18 +272,19 @@ func outputWriter[O any](b ProcedureBuilder) (func(*Context, O) error, error) {
 	if err != nil {
 		return nil, fmt.Errorf("output: %w", err)
 	}
-	if b.documentOnly {
-		return func(c *Context, out O) error { return c.JSON(status, out) }, nil
-	}
 	return func(c *Context, out O) error {
 		if err := c.canRespond(status); err != nil {
 			return err
 		}
 		buf := getBuffer()
 		defer putBuffer(buf)
-		if err := v.Encode(buf, out); err != nil {
+		if b.documentOnly {
+			if err := encodeJSON(buf, out); err != nil {
+				return fmt.Errorf("encode response: %w", err)
+			}
+		} else if err := v.Encode(buf, out); err != nil {
 			return fmt.Errorf("the output does not satisfy its schema: %w", err)
 		}
-		return c.Bytes(status, "application/json", buf.Bytes())
+		return c.sendJSON(status, buf.Bytes(), b.headers)
 	}, nil
 }

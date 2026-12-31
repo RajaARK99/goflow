@@ -19,9 +19,9 @@ import (
 	"github.com/RajaARK99/goflow/z"
 )
 
-// openAPIVersion is the version of the OpenAPI Specification that generated
-// documents follow.
-const openAPIVersion = "3.2.1"
+// openAPIVersions are the values of SpecVersion with the version that is
+// written.
+var openAPIVersions = map[string]string{"": "3.2.1", "3.2": "3.2.1", "3.1": "3.1.1"}
 
 // OpenAPIConfig describes the generated OpenAPI document.
 type OpenAPIConfig struct {
@@ -42,6 +42,11 @@ type OpenAPIConfig struct {
 	// Security names the schemes of operations that do not declare their own.
 	// Any one of them is enough.
 	Security []string
+
+	// SpecVersion is the version of the OpenAPI Specification: "3.2", which is
+	// the default, or "3.1" for tools that do not support 3.2 yet. What only
+	// 3.2 can express is left out then, and reported as a [Diagnostic].
+	SpecVersion string
 
 	// Strict turns everything that the document cannot express exactly into
 	// an error of Finalize. Otherwise it is a [Diagnostic].
@@ -148,6 +153,7 @@ type generator struct {
 	seenTags    map[string]bool
 	external    map[string]any // components made from external schemas
 	schemes     map[string]SecurityScheme
+	old         bool // OpenAPI 3.1
 }
 
 const schemaPrefix = "#/components/schemas/"
@@ -168,6 +174,11 @@ func setText(o *ordered.Object, name, value string) {
 func generate(cfg *OpenAPIConfig, ops []*operation) (*apiDocument, []Diagnostic, error) {
 	g := &generator{cfg: cfg, schemas: z.NewJSONSchemas(schemaPrefix), seenTags: map[string]bool{}, external: map[string]any{}}
 	g.authSchemes(ops)
+	version, ok := openAPIVersions[cfg.SpecVersion]
+	if !ok {
+		g.errs = append(g.errs, fmt.Errorf("OpenAPI: SpecVersion must be \"3.2\" or \"3.1\", not %q", cfg.SpecVersion))
+	}
+	g.old = strings.HasPrefix(version, "3.1")
 	schemes := g.securitySchemes()
 	security, err := g.security(cfg.Security)
 	if err != nil {
@@ -187,7 +198,7 @@ func generate(cfg *OpenAPIConfig, ops []*operation) (*apiDocument, []Diagnostic,
 		return nil, nil, errors.Join(g.errs...)
 	}
 
-	doc := object1("openapi", openAPIVersion)
+	doc := object1("openapi", version)
 	info := object1("title", cfg.Title)
 	setText(info, "description", cfg.Description)
 	info.Set("version", cfg.Version)
@@ -250,8 +261,16 @@ func (g *generator) securitySchemes() *ordered.Object {
 			o.Set("openIdConnectUrl", s.OpenIDURL)
 		case "mutualTLS":
 		case "oauth2":
-			flows := oauthFlows(s.Flows, fail)
-			if flows.Len() == 0 {
+			described := s.Flows
+			if described != nil && described.DeviceAuthorization != nil && g.old {
+				c := *described
+				c.DeviceAuthorization = nil
+				described = &c
+				g.diagnostics = append(g.diagnostics, Diagnostic{Code: "needs_openapi_3_2", Route: "all",
+					Message: fmt.Sprintf("the device authorization flow of %q is left out, because OpenAPI 3.1 does not have it", name)})
+			}
+			flows := oauthFlows(described, fail)
+			if flows.Len() == 0 && s.Flows == described {
 				fail("Flows is required")
 			}
 			o.Set("flows", flows)
@@ -339,6 +358,10 @@ func (g *generator) paths(ops []*operation) *ordered.Object {
 	templates := map[string]*operation{} // without names
 	ids := map[string]*operation{}
 	for _, op := range ops {
+		if g.old && (rank(op.reg.method) >= len(methodOrder) || op.reg.method == "QUERY") {
+			g.report(op, "needs_openapi_3_2", "the operation is left out, because OpenAPI 3.1 does not have the method %s", op.reg.method)
+			continue
+		}
 		path := op.template()
 		if first := templates[anonymous(path)]; first == nil {
 			templates[anonymous(path)] = op
@@ -622,26 +645,14 @@ func (g *generator) limits(op *operation, except []string) {
 func (g *generator) responses(op *operation, out *ordered.Object, codes map[int][]string, id string) {
 	b := &op.reg.proc.def
 	responses := new(ordered.Object)
-	status := b.status
-	if status == 0 {
-		status = http.StatusOK
-		if op.reg.proc.noOutput {
-			status = http.StatusNoContent
+	all := op.reg.proc.successes()
+	for _, r := range slices.SortedFunc(slices.Values(all), func(a, b success) int { return a.status - b.status }) {
+		suffix := "Output"
+		if len(all) > 1 {
+			suffix += strconv.Itoa(r.status)
 		}
+		responses.Set(strconv.Itoa(r.status), g.success(op, r, id+suffix))
 	}
-	ok := object1("description", statusText(status))
-	if !op.reg.proc.noOutput {
-		media := new(ordered.Object)
-		if b.extOutput != nil {
-			media.Set("schema", g.externalSchema(op, b.extOutput, id+"Output"))
-		} else if b.output != nil {
-			media.Set("schema", g.schemas.Convert(b.output))
-		} else {
-			g.report(op, "missing_output_schema", "the response has no schema")
-		}
-		ok.Set("content", object1("application/json", media))
-	}
-	responses.Set(strconv.Itoa(status), ok)
 
 	messages := map[int][]string{}
 	errs := slices.Clip(b.errs)
@@ -665,6 +676,52 @@ func (g *generator) responses(op *operation, out *ordered.Object, codes map[int]
 	}
 	responses.Set("default", problemResponse("Error", object1("$ref", schemaPrefix+"Problem")))
 	out.Set("responses", responses)
+}
+
+func (g *generator) success(op *operation, r success, id string) *ordered.Object {
+	out := object1("description", statusText(r.status))
+	if r.empty {
+		return out
+	}
+	media := new(ordered.Object)
+	switch {
+	case r.def.extOutput != nil:
+		media.Set("schema", g.externalSchema(op, r.def.extOutput, id))
+	case r.def.output == nil:
+		g.report(op, "missing_output_schema", "the response has no schema")
+	case len(r.def.headers) == 0:
+		media.Set("schema", g.schemas.Convert(r.def.output))
+	default:
+		obj := r.def.output.(*z.ObjectSchema)
+		names := map[string]string{}
+		for _, h := range r.def.headers {
+			names[h.field] = h.key
+		}
+		headers := new(ordered.Object)
+		for _, f := range g.schemas.Fields(obj) {
+			if key, ok := names[f.Name]; ok {
+				h := new(ordered.Object)
+				setText(h, "description", f.Description)
+				if f.Required {
+					h.Set("required", true)
+				}
+				if f.Deprecated {
+					h.Set("deprecated", true)
+				}
+				h.Set("schema", f.Schema)
+				headers.Set(key, h)
+			}
+		}
+		out.Set("headers", headers)
+		rest := slices.DeleteFunc(obj.Fields(), func(name string) bool { return names[name] != "" })
+		bodyID := obj.ID()
+		if bodyID != "" {
+			bodyID += "Body"
+		}
+		media.Set("schema", g.schemas.ConvertFields(obj, rest, bodyID))
+	}
+	out.Set("content", object1("application/json", media))
+	return out
 }
 
 func statusText(status int) string {
