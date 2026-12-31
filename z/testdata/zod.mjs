@@ -87,6 +87,20 @@ const cases = {
   errorFunc: [z.string().min(5, { error: (iss) => `Need ${iss.minimum}, got ${iss.input.length}` }), ['"abc"']],
   errorFuncFallback: [z.string({ error: (iss) => (iss.input === undefined ? "Required" : undefined) }), ["1"]],
   errorRequired: [z.strictObject({ a: z.string({ error: (iss) => (iss.input === undefined ? "Required" : undefined) }) }), ["{}", '{"a":1}']],
+  tuple: [z.tuple([z.string(), z.int().min(2)]), ['["a",2]', '["a"]', '["a",1,2]', "[]", '"x"', "[1,1]", '["a",2,3,4]', "null"]],
+  union: [z.union([z.string().min(3), z.int()]), ['"abc"', '"ab"', "1", "1.5", "true", "null", "{}"]],
+  unionMsg: [z.union([z.string(), z.int()], "Text or number"), ["true"]],
+  unionObjects: [z.strictObject({ u: z.union([z.strictObject({ a: z.string() }), z.strictObject({ b: z.int().min(3) })]), v: z.int().min(5) }),
+    ['{"u":{"a":1},"v":1}', '{"u":{"b":1},"v":1}', '{"u":{},"v":9}', '{"u":{"c":1},"v":9}', '{"u":{"a":"x","c":1},"v":9}', "{}", '{"v":1,"u":{"b":4}}', '{"u":null,"v":5}']],
+  unionNested: [z.union([z.array(z.union([z.int().min(2), z.boolean()])), z.string()]), ["[2,true]", "[1]", '["x"]', '[1,"x"]', "5"]],
+  unionNullable: [z.union([z.string(), z.int()]).nullable(), ["null", "true"]],
+  discriminated: [z.discriminatedUnion("type", [
+    z.strictObject({ type: z.literal("a"), x: z.string().min(2) }),
+    z.strictObject({ type: z.enum(["b", "c"]), y: z.int() })]),
+    ['{"type":"a","x":"ok"}', '{"x":"ok","type":"a"}', '{"type":"a","x":"o"}', '{"type":"c","y":1}', '{"type":"zz"}', '{"type":1}', "{}", "null", "1", "[]", '{"type":"b","y":1,"z":1}', '{"typ\\u0065":"\\u0062","y":2}']],
+  discriminatedMsg: [z.discriminatedUnion("t", [z.strictObject({ t: z.literal("a") })], "Pick one"), ['{"t":"b"}', "1"]],
+  discriminatedInside: [z.strictObject({ p: z.array(z.discriminatedUnion("t", [z.strictObject({ t: z.literal("a"), n: z.int() }), z.strictObject({ t: z.literal("b") })])) }),
+    ['{"p":[{"t":"b"},{"t":"a","n":"x"},{"t":"z"},{"t":"a","n":1}]}', '{"p":[1]}', "{}"]],
 };
 
 const out = {};

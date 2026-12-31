@@ -2443,5 +2443,981 @@
     }
    ]
   }
+ ],
+ "tuple": [
+  {
+   "input": "[\"a\",2]",
+   "value": [
+    "a",
+    2
+   ]
+  },
+  {
+   "input": "[\"a\"]",
+   "issues": [
+    {
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "origin": "array",
+     "path": [],
+     "message": "Too small: expected array to have >=2 items"
+    }
+   ]
+  },
+  {
+   "input": "[\"a\",1,2]",
+   "issues": [
+    {
+     "code": "too_big",
+     "maximum": 2,
+     "inclusive": true,
+     "origin": "array",
+     "path": [],
+     "message": "Too big: expected array to have <=2 items"
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "path": [
+      1
+     ],
+     "message": "Too small: expected number to be >=2"
+    }
+   ]
+  },
+  {
+   "input": "[]",
+   "issues": [
+    {
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "origin": "array",
+     "path": [],
+     "message": "Too small: expected array to have >=2 items"
+    }
+   ]
+  },
+  {
+   "input": "\"x\"",
+   "issues": [
+    {
+     "expected": "tuple",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected tuple, received string"
+    }
+   ]
+  },
+  {
+   "input": "[1,1]",
+   "issues": [
+    {
+     "expected": "string",
+     "code": "invalid_type",
+     "path": [
+      0
+     ],
+     "message": "Invalid input: expected string, received number"
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "path": [
+      1
+     ],
+     "message": "Too small: expected number to be >=2"
+    }
+   ]
+  },
+  {
+   "input": "[\"a\",2,3,4]",
+   "issues": [
+    {
+     "code": "too_big",
+     "maximum": 2,
+     "inclusive": true,
+     "origin": "array",
+     "path": [],
+     "message": "Too big: expected array to have <=2 items"
+    }
+   ]
+  },
+  {
+   "input": "null",
+   "issues": [
+    {
+     "expected": "tuple",
+     "code": "invalid_type",
+     "path": [],
+     "message": "Invalid input: expected tuple, received null"
+    }
+   ]
+  }
+ ],
+ "union": [
+  {
+   "input": "\"abc\"",
+   "value": "abc"
+  },
+  {
+   "input": "\"ab\"",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 3,
+     "inclusive": true,
+     "path": [],
+     "message": "Too small: expected string to have >=3 characters"
+    }
+   ]
+  },
+  {
+   "input": "1",
+   "value": 1
+  },
+  {
+   "input": "1.5",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected string, received number"
+       }
+      ],
+      [
+       {
+        "expected": "int",
+        "format": "safeint",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected int, received number"
+       }
+      ]
+     ],
+     "path": [],
+     "message": "Invalid input"
+    }
+   ]
+  },
+  {
+   "input": "true",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected string, received boolean"
+       }
+      ],
+      [
+       {
+        "expected": "number",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected number, received boolean"
+       }
+      ]
+     ],
+     "path": [],
+     "message": "Invalid input"
+    }
+   ]
+  },
+  {
+   "input": "null",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected string, received null"
+       }
+      ],
+      [
+       {
+        "expected": "number",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected number, received null"
+       }
+      ]
+     ],
+     "path": [],
+     "message": "Invalid input"
+    }
+   ]
+  },
+  {
+   "input": "{}",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected string, received object"
+       }
+      ],
+      [
+       {
+        "expected": "number",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected number, received object"
+       }
+      ]
+     ],
+     "path": [],
+     "message": "Invalid input"
+    }
+   ]
+  }
+ ],
+ "unionMsg": [
+  {
+   "input": "true",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected string, received boolean"
+       }
+      ],
+      [
+       {
+        "expected": "number",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected number, received boolean"
+       }
+      ]
+     ],
+     "path": [],
+     "message": "Text or number"
+    }
+   ]
+  }
+ ],
+ "unionObjects": [
+  {
+   "input": "{\"u\":{\"a\":1},\"v\":1}",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [
+         "a"
+        ],
+        "message": "Invalid input: expected string, received number"
+       }
+      ],
+      [
+       {
+        "expected": "number",
+        "code": "invalid_type",
+        "path": [
+         "b"
+        ],
+        "message": "Invalid input: expected number, received undefined"
+       },
+       {
+        "code": "unrecognized_keys",
+        "keys": [
+         "a"
+        ],
+        "path": [],
+        "message": "Unrecognized key: \"a\""
+       }
+      ]
+     ],
+     "path": [
+      "u"
+     ],
+     "message": "Invalid input"
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 5,
+     "inclusive": true,
+     "path": [
+      "v"
+     ],
+     "message": "Too small: expected number to be >=5"
+    }
+   ]
+  },
+  {
+   "input": "{\"u\":{\"b\":1},\"v\":1}",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 3,
+     "inclusive": true,
+     "path": [
+      "u",
+      "b"
+     ],
+     "message": "Too small: expected number to be >=3"
+    },
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 5,
+     "inclusive": true,
+     "path": [
+      "v"
+     ],
+     "message": "Too small: expected number to be >=5"
+    }
+   ]
+  },
+  {
+   "input": "{\"u\":{},\"v\":9}",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [
+         "a"
+        ],
+        "message": "Invalid input: expected string, received undefined"
+       }
+      ],
+      [
+       {
+        "expected": "number",
+        "code": "invalid_type",
+        "path": [
+         "b"
+        ],
+        "message": "Invalid input: expected number, received undefined"
+       }
+      ]
+     ],
+     "path": [
+      "u"
+     ],
+     "message": "Invalid input"
+    }
+   ]
+  },
+  {
+   "input": "{\"u\":{\"c\":1},\"v\":9}",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [
+         "a"
+        ],
+        "message": "Invalid input: expected string, received undefined"
+       },
+       {
+        "code": "unrecognized_keys",
+        "keys": [
+         "c"
+        ],
+        "path": [],
+        "message": "Unrecognized key: \"c\""
+       }
+      ],
+      [
+       {
+        "expected": "number",
+        "code": "invalid_type",
+        "path": [
+         "b"
+        ],
+        "message": "Invalid input: expected number, received undefined"
+       },
+       {
+        "code": "unrecognized_keys",
+        "keys": [
+         "c"
+        ],
+        "path": [],
+        "message": "Unrecognized key: \"c\""
+       }
+      ]
+     ],
+     "path": [
+      "u"
+     ],
+     "message": "Invalid input"
+    }
+   ]
+  },
+  {
+   "input": "{\"u\":{\"a\":\"x\",\"c\":1},\"v\":9}",
+   "issues": [
+    {
+     "code": "unrecognized_keys",
+     "keys": [
+      "c"
+     ],
+     "path": [
+      "u"
+     ],
+     "message": "Unrecognized key: \"c\""
+    }
+   ]
+  },
+  {
+   "input": "{}",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "expected": "object",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected object, received undefined"
+       }
+      ],
+      [
+       {
+        "expected": "object",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected object, received undefined"
+       }
+      ]
+     ],
+     "path": [
+      "u"
+     ],
+     "message": "Invalid input"
+    },
+    {
+     "expected": "number",
+     "code": "invalid_type",
+     "path": [
+      "v"
+     ],
+     "message": "Invalid input: expected number, received undefined"
+    }
+   ]
+  },
+  {
+   "input": "{\"v\":1,\"u\":{\"b\":4}}",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 5,
+     "inclusive": true,
+     "path": [
+      "v"
+     ],
+     "message": "Too small: expected number to be >=5"
+    }
+   ]
+  },
+  {
+   "input": "{\"u\":null,\"v\":5}",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "expected": "object",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected object, received null"
+       }
+      ],
+      [
+       {
+        "expected": "object",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected object, received null"
+       }
+      ]
+     ],
+     "path": [
+      "u"
+     ],
+     "message": "Invalid input"
+    }
+   ]
+  }
+ ],
+ "unionNested": [
+  {
+   "input": "[2,true]",
+   "value": [
+    2,
+    true
+   ]
+  },
+  {
+   "input": "[1]",
+   "issues": [
+    {
+     "origin": "number",
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "path": [
+      0
+     ],
+     "message": "Too small: expected number to be >=2"
+    }
+   ]
+  },
+  {
+   "input": "[\"x\"]",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "code": "invalid_union",
+        "errors": [
+         [
+          {
+           "expected": "number",
+           "code": "invalid_type",
+           "path": [],
+           "message": "Invalid input: expected number, received string"
+          }
+         ],
+         [
+          {
+           "expected": "boolean",
+           "code": "invalid_type",
+           "path": [],
+           "message": "Invalid input: expected boolean, received string"
+          }
+         ]
+        ],
+        "path": [
+         0
+        ],
+        "message": "Invalid input"
+       }
+      ],
+      [
+       {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected string, received array"
+       }
+      ]
+     ],
+     "path": [],
+     "message": "Invalid input"
+    }
+   ]
+  },
+  {
+   "input": "[1,\"x\"]",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "origin": "number",
+        "code": "too_small",
+        "minimum": 2,
+        "inclusive": true,
+        "path": [
+         0
+        ],
+        "message": "Too small: expected number to be >=2"
+       },
+       {
+        "code": "invalid_union",
+        "errors": [
+         [
+          {
+           "expected": "number",
+           "code": "invalid_type",
+           "path": [],
+           "message": "Invalid input: expected number, received string"
+          }
+         ],
+         [
+          {
+           "expected": "boolean",
+           "code": "invalid_type",
+           "path": [],
+           "message": "Invalid input: expected boolean, received string"
+          }
+         ]
+        ],
+        "path": [
+         1
+        ],
+        "message": "Invalid input"
+       }
+      ],
+      [
+       {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected string, received array"
+       }
+      ]
+     ],
+     "path": [],
+     "message": "Invalid input"
+    }
+   ]
+  },
+  {
+   "input": "5",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "expected": "array",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected array, received number"
+       }
+      ],
+      [
+       {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected string, received number"
+       }
+      ]
+     ],
+     "path": [],
+     "message": "Invalid input"
+    }
+   ]
+  }
+ ],
+ "unionNullable": [
+  {
+   "input": "null",
+   "value": null
+  },
+  {
+   "input": "true",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [
+      [
+       {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected string, received boolean"
+       }
+      ],
+      [
+       {
+        "expected": "number",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected number, received boolean"
+       }
+      ]
+     ],
+     "path": [],
+     "message": "Invalid input"
+    }
+   ]
+  }
+ ],
+ "discriminated": [
+  {
+   "input": "{\"type\":\"a\",\"x\":\"ok\"}",
+   "value": {
+    "type": "a",
+    "x": "ok"
+   }
+  },
+  {
+   "input": "{\"x\":\"ok\",\"type\":\"a\"}",
+   "value": {
+    "type": "a",
+    "x": "ok"
+   }
+  },
+  {
+   "input": "{\"type\":\"a\",\"x\":\"o\"}",
+   "issues": [
+    {
+     "origin": "string",
+     "code": "too_small",
+     "minimum": 2,
+     "inclusive": true,
+     "path": [
+      "x"
+     ],
+     "message": "Too small: expected string to have >=2 characters"
+    }
+   ]
+  },
+  {
+   "input": "{\"type\":\"c\",\"y\":1}",
+   "value": {
+    "type": "c",
+    "y": 1
+   }
+  },
+  {
+   "input": "{\"type\":\"zz\"}",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [],
+     "note": "No matching discriminator",
+     "discriminator": "type",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "path": [
+      "type"
+     ],
+     "message": "Invalid discriminator value. Expected 'a' | 'b' | 'c'"
+    }
+   ]
+  },
+  {
+   "input": "{\"type\":1}",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [],
+     "note": "No matching discriminator",
+     "discriminator": "type",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "path": [
+      "type"
+     ],
+     "message": "Invalid discriminator value. Expected 'a' | 'b' | 'c'"
+    }
+   ]
+  },
+  {
+   "input": "{}",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [],
+     "note": "No matching discriminator",
+     "discriminator": "type",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "path": [
+      "type"
+     ],
+     "message": "Invalid discriminator value. Expected 'a' | 'b' | 'c'"
+    }
+   ]
+  },
+  {
+   "input": "null",
+   "issues": [
+    {
+     "code": "invalid_type",
+     "expected": "object",
+     "path": [],
+     "message": "Invalid input: expected object, received null"
+    }
+   ]
+  },
+  {
+   "input": "1",
+   "issues": [
+    {
+     "code": "invalid_type",
+     "expected": "object",
+     "path": [],
+     "message": "Invalid input: expected object, received number"
+    }
+   ]
+  },
+  {
+   "input": "[]",
+   "issues": [
+    {
+     "code": "invalid_type",
+     "expected": "object",
+     "path": [],
+     "message": "Invalid input: expected object, received array"
+    }
+   ]
+  },
+  {
+   "input": "{\"type\":\"b\",\"y\":1,\"z\":1}",
+   "issues": [
+    {
+     "code": "unrecognized_keys",
+     "keys": [
+      "z"
+     ],
+     "path": [],
+     "message": "Unrecognized key: \"z\""
+    }
+   ]
+  },
+  {
+   "input": "{\"typ\\u0065\":\"\\u0062\",\"y\":2}",
+   "value": {
+    "type": "b",
+    "y": 2
+   }
+  }
+ ],
+ "discriminatedMsg": [
+  {
+   "input": "{\"t\":\"b\"}",
+   "issues": [
+    {
+     "code": "invalid_union",
+     "errors": [],
+     "note": "No matching discriminator",
+     "discriminator": "t",
+     "options": [
+      "a"
+     ],
+     "path": [
+      "t"
+     ],
+     "message": "Pick one"
+    }
+   ]
+  },
+  {
+   "input": "1",
+   "issues": [
+    {
+     "code": "invalid_type",
+     "expected": "object",
+     "path": [],
+     "message": "Pick one"
+    }
+   ]
+  }
+ ],
+ "discriminatedInside": [
+  {
+   "input": "{\"p\":[{\"t\":\"b\"},{\"t\":\"a\",\"n\":\"x\"},{\"t\":\"z\"},{\"t\":\"a\",\"n\":1}]}",
+   "issues": [
+    {
+     "expected": "number",
+     "code": "invalid_type",
+     "path": [
+      "p",
+      1,
+      "n"
+     ],
+     "message": "Invalid input: expected number, received string"
+    },
+    {
+     "code": "invalid_union",
+     "errors": [],
+     "note": "No matching discriminator",
+     "discriminator": "t",
+     "options": [
+      "a",
+      "b"
+     ],
+     "path": [
+      "p",
+      2,
+      "t"
+     ],
+     "message": "Invalid discriminator value. Expected 'a' | 'b'"
+    }
+   ]
+  },
+  {
+   "input": "{\"p\":[1]}",
+   "issues": [
+    {
+     "code": "invalid_type",
+     "expected": "object",
+     "path": [
+      "p",
+      0
+     ],
+     "message": "Invalid input: expected object, received number"
+    }
+   ]
+  },
+  {
+   "input": "{}",
+   "issues": [
+    {
+     "expected": "array",
+     "code": "invalid_type",
+     "path": [
+      "p"
+     ],
+     "message": "Invalid input: expected array, received undefined"
+    }
+   ]
+  }
  ]
 }

@@ -39,7 +39,8 @@
 //   - Object rejects unknown keys, like z.strictObject. Use Strip or Loose.
 //   - Fields are an ordered list instead of a map.
 //   - Changes to a value keep its type: Trim, ToLowerCase, and ToUpperCase.
-//     There is no transform, pipe, or coerce.
+//     [Transform] is a function, stores the result in another type, and works
+//     for input only. There is no pipe or coerce.
 //   - A default must satisfy its own schema.
 //   - URL requires a host for http and https and refuses white space inside.
 //   - Case changes follow Go: "ß" has no upper case.

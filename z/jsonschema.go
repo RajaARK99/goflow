@@ -19,7 +19,7 @@ import (
 // z.toJSONSchema. Rules that JSON Schema cannot express become members that
 // start with "x-goflow-"; use [JSONSchemas] to list them.
 func ToJSONSchema(s Schema) (stdjson.RawMessage, error) {
-	if _, err := Compile[any](s); err != nil {
+	if _, err := Compile[any](s, func(c *compileConfig) { c.documentOnly = true }); err != nil {
 		return nil, err
 	}
 	c := NewJSONSchemas("#/$defs/")
@@ -320,6 +320,25 @@ func (c *JSONSchemas) rules(n *node, path string, nullable bool) *ordered.Object
 		typ("array")
 		out.Set("items", c.convert(n.item, path+"[]"))
 		setLengths(out, n, "minItems", "maxItems")
+	case kindTuple:
+		typ("array")
+		items := make([]any, len(n.items))
+		for i, item := range n.items {
+			items[i] = c.convert(item, fmt.Sprintf("%s[%d]", path, i))
+		}
+		out.Set("prefixItems", items)
+		out.Set("items", false)
+		out.Set("minItems", len(items))
+		out.Set("maxItems", len(items))
+	case kindUnion:
+		c.union(out, n, path, nullable)
+	case kindTransform:
+		c.limit("transform", path, "a function converts the value, and can refuse it")
+		in := c.convert(n.item, path)
+		if nullable && !n.item.nullable {
+			in = object("anyOf", []any{in, object("type", "null")})
+		}
+		out.Append(in)
 	case kindRecord:
 		typ("object")
 		if n.key.kind == kindEnum || len(n.key.checks) > 0 {
@@ -349,6 +368,42 @@ func (c *JSONSchemas) rules(n *node, path string, nullable bool) *ordered.Object
 	}
 	c.refinements(out, n, path)
 	return out
+}
+
+func (c *JSONSchemas) union(out *ordered.Object, n *node, path string, nullable bool) {
+	var variants []any
+	mapping, named := new(ordered.Object), true
+	for _, v := range n.union.variants {
+		variants = append(variants, c.convert(v.node, path))
+		obj := v.node
+		for obj.kind == kindLazy {
+			obj = nodeOf(obj.lazy())
+		}
+		if named = named && obj.meta.ID != ""; !named || n.union.discriminator == "" {
+			continue
+		}
+		field := obj.fields[obj.field(n.union.discriminator)].node
+		for field.kind == kindLazy {
+			field = nodeOf(field.lazy())
+		}
+		for _, tag := range field.values {
+			mapping.Set(tag.(string), c.prefix+obj.meta.ID)
+		}
+	}
+	if nullable {
+		variants = append(variants, object("type", "null"))
+	}
+	if n.union.discriminator == "" {
+		out.Set("anyOf", variants)
+		return
+	}
+	out.Set("oneOf", variants)
+	// OpenAPI's discriminator can only refer to components.
+	if named && strings.HasPrefix(c.prefix, "#/components/") {
+		d := object("propertyName", n.union.discriminator)
+		d.Set("mapping", mapping)
+		out.Set("discriminator", d)
+	}
 }
 
 func valueType(v any) string {

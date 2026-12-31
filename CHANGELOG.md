@@ -12,7 +12,8 @@ The first release. It needs Go 1.27 or later.
 - **`Run`** checks the router, serves it, and stops cleanly on Ctrl+C or `SIGTERM`.
 - **Procedures** with typed input and output. Input is collected from the path, query, headers, and JSON body. Output is checked if a schema is declared.
 - **Schema library `z`**, modelled on Zod v4, with its rules, error codes, and messages. Custom messages can be set per rule, per schema, and per request. It works without the framework.
-- **Schemas from structs**: `z.For` takes the fields from a Go struct, so that only rules have to be written.
+- **Schemas from structs**: `z.For` takes the fields from a Go struct, so that only rules have to be written, in a function or in struct tags.
+- **Unions**, discriminated unions, tuples, and transforms, which store a value in another type.
 - **OpenAPI 3.2.1** documents, generated from the routes and schemas.
 - **Errors** in the form of RFC 9457, with stable codes. Unknown errors and panics are logged and answered with a generic 500.
 - **Middleware**: CORS, request IDs, compression, rate limits, and timeouts.
@@ -21,6 +22,5 @@ The first release. It needs Go 1.27 or later.
 
 ### Known limits
 
-- No unions, tuples, or schemas that change the type of a value.
 - No file uploads, streaming helpers, or WebSockets. Handlers and middleware for `net/http` can fill these gaps.
 - It does not build with `GOEXPERIMENT=nojsonv2`.

@@ -19,6 +19,8 @@ type binder struct {
 	c      *compiler
 	seen   map[binding]bool
 	output bool
+	// documentOnly: no value will be decoded.
+	documentOnly bool
 }
 
 type binding struct {
@@ -51,6 +53,15 @@ func (b *binder) bind(n *compiled, t reflect.Type, path string) {
 		b.bind(n.item, t, path)
 		return
 	}
+	switch n.kind {
+	case kindTransform:
+		b.bindTransform(n, t, path)
+		return
+	case kindUnion:
+		for i, item := range n.items {
+			b.bind(item, n.union.variants[i].typ, path)
+		}
+	}
 	if t.Kind() == reflect.Interface && t.NumMethod() == 0 || t == rawType {
 		return
 	}
@@ -75,6 +86,18 @@ func (b *binder) bind(n *compiled, t reflect.Type, path string) {
 
 	mismatch := func(want string) { b.fail(path, "the schema accepts %s, which does not fit %v", want, t) }
 	switch n.kind {
+	case kindUnion:
+		if t != n.union.typ {
+			b.fail(path, "the union needs a field of the type %v, not %v", n.union.typ, t)
+		}
+	case kindTuple:
+		if t.Kind() != reflect.Slice && (t.Kind() != reflect.Array || t.Len() != len(n.items)) || t.Elem().Kind() == reflect.Uint8 {
+			mismatch(fmt.Sprintf("arrays with %d items", len(n.items)))
+			return
+		}
+		for i, item := range n.items {
+			b.bind(item, t.Elem(), fmt.Sprintf("%s[%d]", path, i))
+		}
 	case kindString:
 		if t.Kind() != reflect.String {
 			mismatch("text")
@@ -125,6 +148,19 @@ func (b *binder) bind(n *compiled, t reflect.Type, path string) {
 		default:
 			mismatch("objects")
 		}
+	}
+}
+
+func (b *binder) bindTransform(n *compiled, t reflect.Type, path string) {
+	b.bind(n.item, n.transform.in, path)
+	if b.output {
+		b.fail(path, "a transform works in one direction, so it cannot be used for output")
+	}
+	if n.nullable && !canBeNil(t) {
+		b.fail(path, "null cannot be stored in %v; use a pointer or z.Opt", t)
+	}
+	if inner, _ := indirect(t); t != n.transform.typ && inner != n.transform.typ && !b.documentOnly {
+		b.fail(path, "the transform returns %v, which does not fit %v", n.transform.typ, t)
 	}
 }
 

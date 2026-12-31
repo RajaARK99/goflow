@@ -3,6 +3,7 @@ package z
 import (
 	"bytes"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"math"
@@ -18,6 +19,7 @@ var ErrInvalidJSON = errors.New("invalid JSON")
 
 const (
 	maxIssues = 100
+	maxFound  = 1000 // after so many, unions no longer explain every variant
 	maxDepth  = 128
 )
 
@@ -41,7 +43,10 @@ type walker struct {
 	text     TextSource
 	in       string // Issue.In at the current place
 	name     []byte
-	seen     []bool // stack of field flags, one segment per open object
+	seen     []bool   // stack of field flags, one segment per open object
+	choices  []choice // of unions and transforms, in the order of out
+	reread   int      // bytes that were read more than once
+	found    int      // issues, also those that are not reported; 0 means that the data is valid
 }
 
 // step is a path element. Boxing it only for issues avoids allocations.
@@ -103,7 +108,7 @@ func (w *walker) add(n *compiled, msg message, iss Issue, abort bool) {
 	if abort {
 		w.aborted++
 	}
-	if len(w.issues) >= maxIssues {
+	if w.found++; len(w.issues) >= maxIssues {
 		return
 	}
 	w.locate(&iss)
@@ -134,11 +139,22 @@ func (n *compiled) expected() string {
 		return "object"
 	case kindRecord:
 		return "record"
+	case kindTuple:
+		return "tuple"
+	case kindUnion:
+		return "object"
 	}
 	return "nonoptional"
 }
 
 func (w *walker) mismatch(n *compiled, received string, input any, missing bool) {
+	if n.kind == kindTransform {
+		n = n.value()
+	}
+	if n.kind == kindUnion && n.union.discriminator == "" {
+		w.missingUnion(n, received, input, missing)
+		return
+	}
 	iss := Issue{Code: InvalidType, received: received, Input: input, Missing: missing}
 	if n.kind == kindEnum {
 		iss.Code, iss.Values = InvalidValue, n.values
@@ -162,6 +178,18 @@ func (w *walker) value(n *compiled) error {
 		return errSyntax
 	case n.kind == kindAny:
 		return w.any(n)
+	case k == 'n' && n.nullable && n.kind >= kindTuple:
+		if _, err := w.src.scalar(k); err != nil {
+			return err
+		}
+		w.write(null)
+		return nil
+	case n.kind == kindUnion:
+		return w.union(n, k)
+	case n.kind == kindTransform:
+		return w.convert(n, func() error { return w.value(n.item) })
+	case n.kind == kindTuple && k == '[':
+		return w.tuple(n)
 	case k == 'n':
 		if _, err := w.src.scalar(k); err != nil {
 			return err
@@ -695,6 +723,10 @@ func (w *walker) object(n *compiled) error {
 		case f.fallback != nil:
 			if !w.output {
 				w.member(start, n.fields[i].label)
+				for _, c := range f.fallbackChoices {
+					c.at += len(w.out)
+					w.choices = append(w.choices, c)
+				}
 				w.out = append(w.out, f.fallback...)
 			}
 		case !f.isOptional():
@@ -836,12 +868,12 @@ func (w *walker) refineRaw(n *compiled, start, aborted int) {
 		w.rootRaw = w.out[start:]
 		return
 	}
-	w.refineDecoded(n, w.out[start:], nil)
+	w.refineDecoded(n, w.out[start:], start, nil)
 }
 
 // refineDecoded runs the refinements of n. final is the decoded value if its
-// type may fit, or nil.
-func (w *walker) refineDecoded(n *compiled, raw []byte, final any) {
+// type may fit, or nil. raw starts at base in the canonical form.
+func (w *walker) refineDecoded(n *compiled, raw []byte, base int, final any) {
 	for i := range n.checks {
 		c := &n.checks[i]
 		if c.op != opRefine {
@@ -850,7 +882,7 @@ func (w *walker) refineDecoded(n *compiled, raw []byte, final any) {
 		v := final
 		if !c.refine.accepts(final) {
 			var err error
-			if v, err = c.refine.decode(raw); err != nil {
+			if w.decode(base, func(opts json.Options) { v, err = c.refine.decode(raw, opts) }); err != nil {
 				// Text can fail to decode into types such as time.Time. That
 				// was reported already, or is an issue now.
 				if len(w.issues) == 0 {

@@ -2,13 +2,16 @@ package conformance
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/RajaARK99/goflow"
+	"github.com/RajaARK99/goflow/auth"
 	"github.com/RajaARK99/goflow/z"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -46,6 +49,13 @@ func (external) JSONSchema() (json.RawMessage, []string, error) {
 	return json.RawMessage(`{"type":"object","properties":{"id":{"type":"integer"},"next":{"$ref":"#"},"kid":{"$ref":"#/$defs/Kid"}},"required":["id","kid"],"$defs":{"Kid":{"type":"string","pattern":"(?i)a"}}}`), []string{"is lenient"}, nil
 }
 
+func shapes(circle, square string) *z.UnionSchema {
+	return z.DiscriminatedUnion[any]("kind", []z.VariantDef{
+		z.Variant[any](z.Object(z.Field("kind", z.Literal("circle")), z.Field("r", z.Number().Positive())).Meta(z.Meta{ID: circle})),
+		z.Variant[any](z.Object(z.Field("kind", z.Enum([]string{"square", "box"})), z.Field("a", z.Int())).Meta(z.Meta{ID: square})),
+	})
+}
+
 func exampleAPI(t testing.TB) *goflow.Router {
 	roles := z.Enum([]role{"admin", "member"}).Meta(z.Meta{ID: "Role", Description: "What the user may do"})
 	var userSchema *z.ObjectSchema
@@ -77,6 +87,23 @@ func exampleAPI(t testing.TB) *goflow.Router {
 		Input(z.Object(z.Field("id", z.Int().Min(1)), z.Field("fields", z.Array(z.String()).Optional()), z.Field("trace", z.String().Optional())), goflow.FromHeader("trace", "X-Trace")).
 		Output(userSchema).
 		Handler(func(*goflow.Context, getUser) (user, error) { return user{}, nil }))
+	tokens := auth.Bearer("oauth", func(context.Context, string) (string, error) { return "", nil }).Document(goflow.SecurityScheme{
+		Type: "oauth2", Flows: &goflow.OAuthFlows{
+			AuthorizationCode:   &goflow.OAuthFlow{AuthorizationURL: "https://id.example.com/a", TokenURL: "https://id.example.com/t", RefreshURL: "https://id.example.com/r", Scopes: map[string]string{"read": "Read"}},
+			ClientCredentials:   &goflow.OAuthFlow{TokenURL: "https://id.example.com/t"},
+			DeviceAuthorization: &goflow.OAuthFlow{DeviceAuthorizationURL: "https://id.example.com/d", TokenURL: "https://id.example.com/t"},
+		}})
+	api.POST("/shapes", goflow.Procedure().Auth(tokens.Optional()).Input(z.Object(
+		z.Field("named", shapes("Circle", "Square").Nullish()), z.Field("inline", shapes("", "")),
+		z.Field("wait", z.Transform(z.String(), time.ParseDuration)), z.Field("point", z.Tuple([]z.Schema{z.Number(), z.Number()})),
+	)).Handler(func(*goflow.Context, struct {
+		Named  any           `json:"named"`
+		Inline any           `json:"inline"`
+		Wait   time.Duration `json:"wait"`
+		Point  [2]float64    `json:"point"`
+	}) (goflow.None, error) {
+		return goflow.None{}, nil
+	}))
 	api.Handle("QUERY", "/users", goflow.Procedure().Handler(func(*goflow.Context, map[string]any) ([]user, error) { return nil, nil }))
 	api.Handle("PURGE", "/users", goflow.Procedure().Deprecated().Handler(func(*goflow.Context, goflow.None) (goflow.None, error) { return goflow.None{}, nil }))
 	api.PUT("/external/:id", goflow.Procedure().InputExternal(external{}).OutputExternal(external{}).
@@ -184,7 +211,12 @@ func TestOA11_DocumentAndRuntimeAgree(t *testing.T) {
 		"record":     {z.Record(z.String().Min(2), z.Int()), []string{`{}`, `{"ab":1}`, `{"a":1}`, `{"ab":"x"}`}},
 		"recordEnum": {z.Record(z.Enum([]string{"p", "q"}), z.Bool()), []string{`{"p":true,"q":false}`, `{"p":true}`, `{"p":true,"q":false,"r":true}`}},
 		"recursive":  {tree, []string{`{"v":1,"kids":[{"v":2,"kids":[]}]}`, `{"v":1,"kids":[{"v":"x","kids":[]}]}`, `{"v":1,"kids":[{"v":2}]}`}},
-		"any":        {z.Object(z.Field("a", z.Any())), []string{`{"a":null}`, `{"a":[1]}`, `{}`}},
+		"tuple":      {z.Tuple([]z.Schema{z.Int(), z.String()}), []string{`[1,"a"]`, `[1]`, `[1,"a",2]`, `["a",1]`, `{}`}},
+		"union": {z.Union[any]([]z.VariantDef{z.Variant[any](z.Int().Min(3)), z.Variant[any](z.Array(z.Bool()))}).Nullable(),
+			[]string{`3`, `2`, `[true]`, `[1]`, `null`, `"a"`}},
+		"discriminated": {z.Array(shapes("Circle", "Square")),
+			[]string{`[{"kind":"circle","r":1},{"a":1,"kind":"box"}]`, `[{"kind":"circle","a":1}]`, `[{"kind":"x"}]`, `[{}]`, `[1]`, `[null]`}},
+		"any": {z.Object(z.Field("a", z.Any())), []string{`{"a":null}`, `{"a":[1]}`, `{}`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			own, err := z.Compile[any](tt.schema)

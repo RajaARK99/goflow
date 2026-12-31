@@ -72,6 +72,8 @@ func (w *walker) release() {
 	w.out, w.path, w.name, w.seen = w.out[:0], w.path[:0], w.name[:0], w.seen[:0]
 	w.issues, w.aborted, w.output, w.quiet, w.root, w.rootRaw, w.messages = nil, 0, false, false, nil, nil, nil
 	w.sources, w.text, w.in = nil, nil, ""
+	clear(w.choices[:cap(w.choices)])
+	w.choices, w.reread, w.found = w.choices[:0], 0, 0
 	walkers.Put(w)
 }
 
@@ -90,9 +92,10 @@ func parse[T any](w *walker, root *compiled, data []byte) (T, error) {
 	if err := w.run(root, data); err != nil {
 		return zero, err
 	}
-	decoded := len(w.issues) == 0
+	decoded := w.found == 0
 	if decoded {
-		if err := json.Unmarshal(w.out, &out, decodeOptions); err != nil {
+		var err error
+		if w.decode(0, func(opts json.Options) { err = json.Unmarshal(w.out, &out, opts) }); err != nil {
 			w.decodeFailed(root, err)
 			return zero, &Error{w.issues}
 		}
@@ -102,9 +105,9 @@ func parse[T any](w *walker, root *compiled, data []byte) (T, error) {
 		if decoded {
 			final = out
 		}
-		w.refineDecoded(root, w.rootRaw, final)
+		w.refineDecoded(root, w.rootRaw, 0, final)
 	}
-	if len(w.issues) > 0 {
+	if w.found > 0 {
 		return zero, &Error{w.issues}
 	}
 	return out, nil
@@ -127,6 +130,11 @@ func (w *walker) decodeFailed(n *compiled, err error) {
 				index, _ := strconv.Atoi(tok)
 				iss.Path = append(iss.Path, index)
 				at = at.item
+				continue
+			case kindTuple:
+				index, _ := strconv.Atoi(tok)
+				iss.Path = append(iss.Path, index)
+				at = at.items[index]
 				continue
 			case kindRecord:
 				at = at.item
@@ -151,6 +159,9 @@ func (v *Validator[T]) Validate(value T, opts ...ParseOption) error {
 // Encode checks a Go value like Validate and appends its JSON form to buf. If
 // it returns an error, buf is unchanged.
 func (v *Validator[T]) Encode(buf *bytes.Buffer, value T, opts ...ParseOption) error {
+	if v.root.oneWay {
+		return errors.New("z: a schema with a transform cannot check Go values, because it works in one direction")
+	}
 	start := buf.Len()
 	err := json.MarshalWrite(buf, value, jsonx.Profile)
 	if err != nil {
@@ -169,9 +180,9 @@ func (v *Validator[T]) check(data []byte, value T, opts []ParseOption) error {
 	w.output = true
 	err := w.run(v.root, data)
 	if err == nil && w.rootRaw != nil {
-		w.refineDecoded(v.root, w.rootRaw, value)
+		w.refineDecoded(v.root, w.rootRaw, 0, value)
 	}
-	if err == nil && len(w.issues) > 0 {
+	if err == nil && w.found > 0 {
 		err = &Error{w.issues}
 	}
 	w.release()

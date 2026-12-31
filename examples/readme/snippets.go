@@ -318,3 +318,51 @@ var staff = jwtauth.Bearer("staff", jwtauth.Config{
 }, func(ctx context.Context, c jwtauth.Claims) (User, error) {
 	return User{ID: c.Subject}, nil
 })
+
+type NewAccount struct {
+	Name  string `json:"name" z:"trim, min=2 'Name is too short', max=100"`
+	Email string `json:"email" z:"email 'Enter a valid email address'"`
+	Role  string `json:"role" z:"enum=admin|member, default=member"`
+}
+
+var NewAccountSchema = z.For[NewAccount]()
+
+type Payment interface{ isPayment() }
+
+type Card struct {
+	Type   string `json:"type" z:"literal=card"`
+	Number string `json:"number"`
+}
+
+type Bank struct {
+	Type string `json:"type" z:"literal=bank"`
+	IBAN string `json:"iban"`
+}
+
+func (Card) isPayment() {}
+func (Bank) isPayment() {}
+
+var PaymentSchema = z.DiscriminatedUnion[Payment]("type", []z.VariantDef{
+	z.Variant[Card](z.For[Card]()),
+	z.Variant[Bank](z.For[Bank]()),
+})
+
+type Purchase struct {
+	Pay  Payment       `json:"pay"`
+	Wait time.Duration `json:"wait"`
+}
+
+var PurchaseSchema = z.For(func(p *Purchase, r *z.Rules) {
+	r.Field(&p.Pay, PaymentSchema)
+	r.Field(&p.Wait, z.Transform(z.String(), time.ParseDuration, "Enter a duration such as 1h30m"))
+})
+
+func describe(p Payment) string {
+	switch p := p.(type) {
+	case Card:
+		return "card " + p.Number
+	case Bank:
+		return "bank account " + p.IBAN
+	}
+	return "nothing"
+}

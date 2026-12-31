@@ -436,7 +436,8 @@ func (k *Key[T]) Get(c *Context) (v T, ok bool)
 | Numbers | `Int`, `Int32`, `Int64`, `Number` with `Min`, `Max`, `Gt`, `Lt`, `Positive`, `Negative`, `Nonnegative`, `Nonpositive`, `MultipleOf` |
 | Other values | `Bool`, `Enum`, `Literal`, `Any` |
 | From a struct | `For` with `Rules.String`, `Int`, `Number`, `Bool`, and `Field` |
-| Containers | `Object`, `Array`, `Record`, `Lazy` |
+| Containers | `Object`, `Array`, `Record`, `Tuple`, `Lazy` |
+| Several types | `DiscriminatedUnion`, `Union`, `Variant`, `Transform` |
 | Objects | `Strip`, `Loose`, `Strict`, `Extend`, `Pick`, `Omit`, `Partial` |
 | All schemas | `Optional`, `Nullable`, `Nullish`, `Error`, `Describe`, `Meta` |
 | Custom rules | `Refine`, and on objects and arrays `SuperRefine`; `Path` on objects |
@@ -1024,6 +1025,9 @@ Every criterion is written so that one automated test can decide it. All require
 | SC-11 | Schemas from structs: types | For every row of the type table in [Section 7.11](#711-schemas-from-structs), `For` and the equivalent `Object` give the same JSON Schema, values, and issues; for ranges without a constructor, both limits hold |
 | SC-12 | Schemas from structs: equality | The same schema written with `For` and with `Object` gives the same values, issues, messages, HTTP responses, and OpenAPI document |
 | SC-13 | Schemas from structs: mistakes | Each mistake in [Section 7.11](#711-schemas-from-structs) is found by the compiler or reported by `Compile` |
+| UNI-1 to UNI-6 | Unions and tuples | Values have the Go type of their variant at any depth, also in lists, maps, and `Opt`. Issues are those of Zod. Input made to be expensive is refused in bounded time with a bounded answer |
+| TRA-1, TRA-2 | Transforms | The result of the function is stored in the field, also for text from the query. Its error is not sent. Use for output is a mistake |
+| TAG-1, TAG-2 | Struct tags | A tag gives the same schema as the methods. Every mistake names the field and the rule |
 | EXT-1 | External boundary | A fake `ExternalSchema` in core tests validates input and output, supplies OpenAPI, and has its limitations reported |
 
 ---
@@ -1059,6 +1063,9 @@ Rules, issue codes, and default messages are those of Zod v4, and [SC-9](#610-sc
 | `Object` | JSON object | `unrecognized_keys` |
 | `Record` | JSON object with arbitrary keys | `invalid_key`, `unrecognized_keys` |
 | `Any` | Any value | – |
+| `Tuple` | JSON array with a fixed length | `too_small`, `too_big` |
+| `Union`, `DiscriminatedUnion` | What one of the variants accepts | `invalid_union` |
+| `Transform` | What its input schema accepts and its function does not refuse | `custom` |
 | any with `Refine` | – | `custom` |
 
 - A wrong JSON type, `null` where it is not allowed, and an absent required field are all `invalid_type`, as in Zod (`invalid_value` for enums). Message functions can test `Issue.Missing`.
@@ -2278,14 +2285,12 @@ Steps 1, 2, and 4 are independent and can proceed in parallel. Step 3 alone is a
 | Streaming and SSE | Long responses | Response writer | Needs a streaming output kind; per-event validation; 3.2 `itemSchema` | Medium | No; raw handlers can stream today |
 | File uploads | Forms and binaries | Body handling | New body source and content types | Medium | No |
 | Tri-state optional type | PATCH semantics | Binder | Additive type | Medium | No |
-| Unions and discriminators | Polymorphic payloads | Validator | New schema type; error-reporting design | Medium | No |
 | Input-aware middleware | Checks on typed input | Procedures | New typed hook between decode and handler | Medium | No |
 | Advanced hooks | Lifecycle customisation | Context | Before-write hook would affect buffering | Low | No |
 | Advanced caching | Lower load | Middleware, `ETag` | Additive | Low | No |
 | WebSockets | Bidirectional traffic | `ResponseController` hijack | Separate module | Low | No; `FromHTTP` works |
 | Webhooks | Outgoing event documentation | OpenAPI `webhooks` | Generator only | Low | No |
 | More schema adapters | Choice | `ExternalSchema` | Separate modules | Low | Yes: `ExternalSchema` |
-| More schema front ends | Tags or generated code | Schema values | Additive; produces the same values | Low | No |
 | Dynamic registration | Plugins, multi-tenancy | Immutable table | Build a new table and swap the pointer; OpenAPI regenerates | Low | Yes, incidentally: atomic publication |
 
 ---
@@ -2354,7 +2359,7 @@ The owner asked for a schema library "exactly like Zod v4", with custom error me
 | Message precedence | Rule, then schema, then the application-wide setting, then the default text |
 | Package | `github.com/RajaARK99/goflow/z`, usable without the framework |
 | Object syntax | An ordered list: `z.Object(z.Field("name", z.String()))`. Before 0.1.0 the owner also approved `z.For`, which reads the fields from the struct |
-| First release | Text and formats, numbers, booleans, enums, literals, objects, arrays, records, optional, nullable, default, refinements, recursion. Unions, tuples, dates as values, and files come later |
+| First release | Text and formats, numbers, booleans, enums, literals, objects, arrays, records, optional, nullable, default, refinements, recursion. Unions, tuples, and transforms were added before 0.1.0 |
 | Changing values | Only changes that keep the type: `Trim`, `ToLowerCase`, `ToUpperCase` |
 | Issue format | That of Zod plus `in` |
 | Absent or null | `z.Opt[T]` |
@@ -2373,7 +2378,9 @@ The owner asked for a schema library "exactly like Zod v4", with custom error me
 | `error` accepts text or a function in one parameter | Text parameter and `.Error(fn)` | Go has no type-checked equivalent |
 | `z.object` drops unknown keys | Rejects them | Confirmed decision |
 | Object shape is a map | Ordered fields | Go maps have no order |
-| `transform`, `pipe`, `coerce`, asynchronous refinements | Not available | They change types or need I/O |
+| `transform` is a method | A function, `z.Transform`, for input only | The types of input and result are part of it |
+| A union lists its variants | Each variant also names its Go type | Go cannot derive one |
+| `pipe`, `coerce`, asynchronous refinements | Not available | `Transform` covers the first two; the last need I/O |
 | A default is not checked | It must satisfy its schema | Mistakes appear at startup |
 | `z.int64()` is a BigInt | `Int64` reads a JSON number | JSON has one number type |
 | Email and other formats report their `pattern` | Only `Regex` does | The patterns are long and of no use to clients |
@@ -2382,7 +2389,7 @@ The owner asked for a schema library "exactly like Zod v4", with custom error me
 | `treeifyError`, `formatError` | `Pretty` and `Flatten` only | Can be added |
 | All issues are reported | At most 100 | Protects the server |
 
-**How the library was compared with Zod.** 228 cases generated with Zod 4.6.7 are part of the tests. A further 68,000 random values for 17 rules were compared once; the only differences were unusual URLs and special letters, as listed above.
+**How the library was compared with Zod.** 276 cases generated with Zod 4.6.7 are part of the tests. A further 68,000 random values for 17 rules were compared once; the only differences were unusual URLs and special letters, as listed above.
 
 **First measurements.** For 1 KB of valid input, `Parse` took about twice as long as `encoding/json` alone and made one allocation more, on a laptop with noticeable variation. This is close to the goals of [Section 14.2](#142-targets) but is not a benchmark report as Section 14.5 defines it.
 
