@@ -4,8 +4,12 @@ go 1.27.0
 
 require (
 	github.com/RajaARK99/goflow v0.1.0-rc.1
+	github.com/RajaARK99/goflow/adapters/jwt v0.1.0-rc.1
+	github.com/RajaARK99/goflow/adapters/websocket v0.1.0-rc.1
+	github.com/coder/websocket v1.8.17
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/gofiber/fiber/v3 v3.8.0
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/uptrace/bunrouter v1.0.23
 )
 
@@ -28,3 +32,8 @@ require (
 )
 
 replace github.com/RajaARK99/goflow => ../
+
+replace (
+	github.com/RajaARK99/goflow/adapters/jwt => ../adapters/jwt
+	github.com/RajaARK99/goflow/adapters/websocket => ../adapters/websocket
+)

@@ -121,6 +121,39 @@ What a request costs in addition, compared with the same route without the featu
 
 Most of the time of single events goes into sending each at once.
 
+## Long and large
+
+`cmd/soak` looks for problems that short tests do not show. It needs Linux and many open files:
+
+```sh
+ulimit -n 200000
+go run ./cmd/soak -test mix -for 1h
+go run ./cmd/soak -test live -conns 10000
+```
+
+The results of 2026-12-31, with the library code of 0.1.0-rc.1, are in [`2026-12-31-soak`](results/2026-12-31-soak). Server and clients shared the laptop.
+
+**One hour of mixed requests**: valid and invalid JSON, tokens, rate limits, errors, panics, uploads, clients that disappear in the middle of one, streams, and WebSockets. Every answer was checked.
+
+| | |
+|---|---|
+| Requests | 39.6 million, about 11,000 per second |
+| Wrong answers or failures | 0 |
+| Memory of the server | 34 to 54 MB, without a trend in the number of objects: 61,400 on average in the first quarter of an hour, 61,700 in the last |
+| Afterwards | 6 goroutines, no uploaded file left on disk |
+
+The heap differs from minute to minute, because uploads of 2 MB are under way when it is measured. The median of the later part of the hour is 4.8% higher for that reason. The lowest value was reached in the last quarter.
+
+**10,000 streams at the same time**, with one event per second for a minute:
+
+| | |
+|---|---|
+| Events that arrived | 600,000 of 600,000 |
+| Until an event arrived at a client | median 25 ms, slowest 61 ms |
+| Memory of the server | 31 KB for each connection |
+| An ordinary request meanwhile | median 1.1 ms, slowest 2.1 ms |
+| Stopping the server | all streams ended properly within 0.2 s |
+
 ## What this does not show
 
 - Applications usually wait for a database, which takes far longer than anything here.
