@@ -239,6 +239,31 @@ admin.GET("/me", func(ctx *goflow.Context) error {
 
 It runs in the order router, group, route, procedure. All of it runs before the input is read, so requests can be refused early. `Use` also covers routes that were registered before it.
 
+### Ready-made middleware
+
+```go
+api := goflow.New(goflow.WithCORS(goflow.CORSConfig{
+	Origins:     []string{"https://app.example.com"},
+	Credentials: true,
+}))
+api.Use(
+	middleware.RequestID(middleware.RequestIDConfig{}),
+	middleware.Compress(),
+	middleware.RateLimit(middleware.Limit{Requests: 100, Per: time.Minute}),
+	middleware.Timeout(10*time.Second),
+)
+```
+
+| | What it does | Good to know |
+|---|---|---|
+| `goflow.WithCORS` | Lets websites on other domains call the API | An option of the router, because it must see every request. The allowed methods come from your routes |
+| `middleware.RequestID` | Sends an `X-Request-Id` and adds it to Goflow's log | `RequestIDFrom(ctx)` returns it. IDs from clients are ignored unless `TrustIncoming` is set |
+| `middleware.Compress` | Sends text of 1 KB or more with gzip | The header `Cache-Control: no-transform` turns it off for a response |
+| `middleware.RateLimit` | Refuses too many requests of one client with 429 | Behind a proxy, set `TrustedProxies`, or all clients share one limit. The count is kept in memory; a `Store` can share it between servers |
+| `middleware.Timeout` | Ends the context after a time, which becomes a 503 | Handlers must pass `ctx.Context()` to whatever takes long |
+
+Goflow logs failed requests with a status below 500 at the debug level only. A value stored under a key can add to the log with a method `LogAttr() slog.Attr`.
+
 ## Procedures
 
 A procedure connects an input schema, an output schema, and a typed handler:
@@ -549,6 +574,7 @@ func TestCreateTask(t *testing.T) {
 
 | Option of `goflow.New` | Purpose |
 |---|---|
+| `WithCORS(cfg)` | Allows websites on other domains |
 | `WithOpenAPI(cfg)` | Generates the OpenAPI document |
 | `WithLogger(l)` | Sets the `*slog.Logger`; the default is `slog.Default()` |
 | `WithMaxBodyBytes(n)` | Limits request bodies; the default is 1 MiB |
@@ -596,7 +622,7 @@ On a laptop, checking and decoding 1 KB of JSON took about 1.5 times as long as 
 ## Limits
 
 - No unions, tuples, or schemas that change the type of a value.
-- No file uploads, streaming helpers, WebSockets, or CORS middleware. Handlers and middleware for `net/http` can fill these gaps.
+- No file uploads, streaming helpers, or WebSockets. Handlers and middleware for `net/http` can fill these gaps.
 - OAuth 2.0 flows cannot be described in the OpenAPI document.
 - It does not build with `GOEXPERIMENT=nojsonv2`.
 

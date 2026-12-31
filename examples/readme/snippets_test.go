@@ -64,6 +64,9 @@ func (store) Find(_ context.Context, id int64) (Account, error) {
 }
 
 func TestSnippets(t *testing.T) {
+	if err := production().Finalize(); err != nil {
+		t.Error(err)
+	}
 	api := documented()
 	routes(api)
 	groups(api, logRequests(slog.New(slog.DiscardHandler)))

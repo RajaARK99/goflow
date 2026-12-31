@@ -252,7 +252,11 @@ func compose(mw []Middleware, h HandlerFunc) (HandlerFunc, error) {
 		if m == nil {
 			return nil, errors.New("middleware is nil")
 		}
-		if h = m(h); h == nil {
+		var err error
+		if h, err = m.apply(h); err != nil {
+			return nil, err
+		}
+		if h == nil {
 			return nil, errors.New("middleware returned a nil handler")
 		}
 	}

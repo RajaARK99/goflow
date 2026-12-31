@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/RajaARK99/goflow"
+	"github.com/RajaARK99/goflow/middleware"
 	"github.com/RajaARK99/goflow/z"
 )
 
@@ -277,3 +278,17 @@ func ownServer(api *goflow.Router) error {
 }
 
 var _ = ownServer
+
+func production() *goflow.Router {
+	api := goflow.New(goflow.WithCORS(goflow.CORSConfig{
+		Origins:     []string{"https://app.example.com"},
+		Credentials: true,
+	}))
+	api.Use(
+		middleware.RequestID(middleware.RequestIDConfig{}),
+		middleware.Compress(),
+		middleware.RateLimit(middleware.Limit{Requests: 100, Per: time.Minute}),
+		middleware.Timeout(10*time.Second),
+	)
+	return api
+}

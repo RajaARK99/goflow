@@ -120,8 +120,8 @@ func (c *Context) finish(err error) {
 		return
 	}
 	if !c.Committed() && !c.implicit {
-		c.router.cfg.logger.WarnContext(c.Context(), "goflow: handler returned without a response",
-			"code", "no_response", "method", c.req.Method, "route", c.RoutePattern())
+		c.router.cfg.logger.LogAttrs(c.Context(), slog.LevelWarn, "goflow: handler returned without a response",
+			append([]slog.Attr{slog.String("code", "no_response"), slog.String("method", c.req.Method), slog.String("route", c.RoutePattern())}, c.logAttrs()...)...)
 		c.res.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -186,7 +186,7 @@ func (c *Context) fail(ev ErrorEvent) {
 	if ev.Stack != nil {
 		attrs = append(attrs, slog.String("stack", string(ev.Stack)))
 	}
-	cfg.logger.LogAttrs(c.Context(), level, "goflow: request failed", attrs...)
+	cfg.logger.LogAttrs(c.Context(), level, "goflow: request failed", append(attrs, c.logAttrs()...)...)
 
 	if cfg.hook != nil {
 		c.guard("error hook", func() { cfg.hook(c, ev) })

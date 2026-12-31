@@ -912,6 +912,7 @@ Every criterion is written so that one automated test can decide it. All require
 | LC-3 | Serving finalises automatically | A router passed to `httptest.Server` without `Finalize` serves its first request correctly. 100 concurrent first requests trigger exactly one compilation, with no race reported |
 | LC-4 | Failed finalisation is not hidden | When automatic finalisation fails, every request gets a 500 envelope with code `internal`, and the cause is logged once |
 | LC-5 | Late changes are rejected | After finalisation, `GET`, `Group`, and `Use` each panic with an error matching `errors.Is(err, ErrFinalized)`, and existing routes keep working |
+| CORS-1 to CORS-4 | `WithCORS` | Only listed origins get headers, also on errors, and look-alikes do not. A preflight request is answered with the methods of the routes before middleware runs. Unsafe or malformed settings are reported by `Finalize`. A request without an `Origin` costs no allocation |
 | LC-6 | No locks on the request path | A test-only build shows that dispatch performs one atomic load and no mutex operation; review confirms it |
 | LC-7 | `Run` | An invalid router or an address in use is returned as an error, and nothing is served. When asked to stop, it finishes running requests and returns nil, or an error if they take longer than the limit |
 
@@ -1909,7 +1910,7 @@ func main() {
 | Page elsewhere, reading only the document | `Access-Control-Allow-Origin` on `/openapi.json` |
 | Page elsewhere, with try-it requests | CORS on every endpoint, including preflight for `Authorization` and `Content-Type: application/json` |
 
-CORS middleware is not in the MVP; an existing `net/http` CORS package works around the router. It must be outermost, or global, so that it sees preflight `OPTIONS` requests. With a Content Security Policy, allow the CDN origin and the inline script.
+`WithCORS` provides them. It also answers preflight `OPTIONS` requests. With a Content Security Policy, allow the CDN origin and the inline script.
 
 The document describes the whole API surface. It is not served unless `Path` is set; whether it is public is the application's decision.
 
@@ -2205,6 +2206,8 @@ goflow/
 ├── errors.go                 # Error, Issue, resolution, envelope
 ├── codec.go                  # JSON encoding and decoding
 ├── z/                        # schema library, usable on its own
+├── cors.go                   # WithCORS
+├── middleware/               # request ID, compression, rate limit, timeout
 ├── external.go               # ExternalSchema boundary
 ├── openapi.go                # OpenAPIConfig, endpoint
 ├── *_test.go                 # beside the code they test
@@ -2282,11 +2285,8 @@ Steps 1, 2, and 4 are independent and can proceed in parallel. Step 3 alone is a
 | Enhancement | User value | Depends on | Architectural impact | Priority | MVP extension point |
 |---|---|---|---|---|---|
 | Client generation | Typed clients | Stable OpenAPI | External tool reading the document | High | No; the document is enough |
-| CORS middleware | Browser clients | Middleware | Additive | High | No; global middleware already sees preflights |
-| Request ID propagation | Correlated logs | Middleware, `Key` | Additive | High | No |
 | Tracing and metrics | Observability | Error hook, `RoutePattern` | Separate modules, because of OpenTelemetry | High | Yes: hook and pattern exist |
 | Auth helpers | Less boilerplate | Middleware, `Security` | Additive | Medium | No |
-| Rate limiting | Abuse protection | Middleware; a shared store when distributed | Separate module | Medium | No |
 | Streaming and SSE | Long responses | Response writer | Needs a streaming output kind; per-event validation; 3.2 `itemSchema` | Medium | No; raw handlers can stream today |
 | File uploads | Forms and binaries | Body handling | New body source and content types | Medium | No |
 | Tri-state optional type | PATCH semantics | Binder | Additive type | Medium | No |
