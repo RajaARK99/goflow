@@ -109,7 +109,12 @@ func (p *planner) mustWalk(n *compiled, t reflect.Type, root bool) bool {
 	case kindEnum:
 		return t.Kind() != reflect.String
 	case kindArray:
-		return t.Kind() != reflect.Slice || t.Elem().Kind() == reflect.Uint8
+		if t.Kind() != reflect.Slice || t.Elem().Kind() == reflect.Uint8 {
+			return true
+		}
+		// One walk of the list costs less than one for each item. Lists of
+		// lists are not followed, because a type can contain itself.
+		return n.item.target().kind != kindArray && p.mustWalk(n.item, t.Elem(), false)
 	case kindObject:
 		return t.Kind() != reflect.Struct || planFields(n, t) == nil
 	}
