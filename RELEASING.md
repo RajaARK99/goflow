@@ -35,6 +35,8 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
 Run each fuzz target for ten minutes, for example `go test ./z -run '^$' -fuzz '^FuzzSyntax$' -fuzztime 10m -fuzzminimizetime 20x`. Without the last option, Go can spend most of the time on shortening its samples. The targets are `FuzzTreeAgainstReference` and `FuzzNormalize` in `internal/route`, `FuzzForm` in the root, and `FuzzParse`, `FuzzText`, `FuzzSyntax`, `FuzzEmail`, `FuzzUnion`, and `FuzzTag` in `z`.
 
+Before a final version, run both tests of `benchmarks/cmd/soak` in Linux, which take about an hour.
+
 Open the pages in `examples/docsui` and `examples/live` in a browser and look at them.
 
 ## A private repository

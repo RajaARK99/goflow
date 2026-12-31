@@ -1,0 +1,7 @@
+10000 connections opened in 738ms, 0 failed
+server: 11264 KB of memory before, 323056 KB now: 31.2 KB for each connection; 20006 goroutines
+events: 600000 of 600000 arrived
+an ordinary request meanwhile: median 1.051ms, slowest 2.1ms
+server asked to stop: all streams ended after 180ms, 10000 of them properly, 0 broken
+time until an event arrives: median 24.7ms, 99% 54.8ms, slowest 61ms
+PASSED
