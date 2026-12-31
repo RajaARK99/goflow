@@ -4,11 +4,11 @@ go 1.27.0
 
 require (
 	github.com/Oudwins/zog v0.24.0
-	github.com/RajaARK99/goflow v0.1.0
-	github.com/RajaARK99/goflow/adapters/jwt v0.1.0
-	github.com/RajaARK99/goflow/adapters/otel v0.1.0
-	github.com/RajaARK99/goflow/adapters/websocket v0.1.0
-	github.com/RajaARK99/goflow/adapters/zog v0.1.0
+	github.com/RajaARK99/goflow v0.2.0
+	github.com/RajaARK99/goflow/adapters/jwt v0.2.0
+	github.com/RajaARK99/goflow/adapters/otel v0.2.0
+	github.com/RajaARK99/goflow/adapters/websocket v0.2.0
+	github.com/RajaARK99/goflow/adapters/zog v0.2.0
 	github.com/coder/websocket v1.8.17
 	github.com/golang-jwt/jwt/v5 v5.4.0
 )

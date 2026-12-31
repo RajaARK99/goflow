@@ -7,7 +7,7 @@ description: Status codes, headers, several kinds of answers, and the check of t
 
 With `Output(schema)`, the result of your handler is checked before anything is sent. If it breaks its own schema, the client gets a generic 500 and the log says what was wrong. A client never receives data that does not match the document.
 
-The check costs time: a request with 1 KB of input and output takes about 30 µs instead of 23 µs. Without `Output` there is no check, and `Output(schema, goflow.DocumentOnly())` only documents the result.
+The check costs [no measurable time](/docs/reference/performance), because Goflow writes the JSON and checks it in one go. Without `Output` there is no check, and `Output(schema, goflow.DocumentOnly())` only documents the result.
 
 ## The status
 

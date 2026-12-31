@@ -17,7 +17,7 @@ go test -bench Routing .      # one group, quickly
 | System | Linux container (Docker Desktop, WSL 2, kernel 6.6.87) on Windows 11, 8 threads and 7 GB available |
 | Software | Go 1.27.5, chi 5.5.0, Echo 5.5.0, bunrouter 1.0.23, Fiber 3.8.0 with fasthttp 1.83.0 |
 
-The numbers are medians of 10 rounds of [`2026-12-31-direct`](results/2026-12-31-direct), made after 0.1.0 with the JSON code that will be in 0.2.0. Older runs show the way there: [`first`](results/2026-12-31-first), [`scanner`](results/2026-12-31-scanner) after the JSON scanner and the direct matching of paths, and [`features`](results/2026-12-31-features), whose code is that of 0.1.0. **Compare numbers within a run, not between runs**: in this one the laptop was about 20% slower than in `features`.
+The numbers are medians of 10 rounds of [`2026-12-31-direct`](results/2026-12-31-direct), made with the code of 0.2.0. Older runs show the way there: [`first`](results/2026-12-31-first), [`scanner`](results/2026-12-31-scanner) after the JSON scanner and the direct matching of paths, and [`features`](results/2026-12-31-features), whose code is that of 0.1.0. **Compare numbers within a run, not between runs**: in this one the laptop was about 20% slower than in `features`.
 
 **A thin laptop is not a good place to measure.** Trust the large differences, not the small ones.
 

@@ -7,15 +7,18 @@ A whole request over a real connection: `POST /orders` with 1 KB of JSON in and 
 
 | Connections | 1 | 64 | 256 |
 |---|---|---|---|
-| **Goflow**, input and output checked | 4,943 | 26,124 | 30,515 |
-| **Goflow**, input checked | 4,505 | 27,693 | 33,400 |
-| `net/http` | 4,719 | 24,661 | 32,557 |
-| chi | 4,481 | 24,502 | 31,971 |
-| bunrouter | 5,050 | 24,818 | 32,354 |
-| Fiber | 5,742 | 36,600 | 45,022 |
+| **Goflow**, input and output checked | 4,223 | 29,905 | 36,952 |
+| **Goflow**, input checked | 4,137 | 27,625 | 31,040 |
+| `net/http` | 4,298 | 18,648 | 22,645 |
+| chi | 4,257 | 19,066 | 22,946 |
+| Echo | 3,938 | 21,622 | 22,586 |
+| bunrouter | 3,441 | 20,271 | 26,409 |
+| Fiber | 4,999 | 32,457 | 34,449 |
 
-- **Goflow, chi, bunrouter, and `net/http` are about equally fast.** Single runs differ by up to 30%, so this is not a ranking.
-- **Fiber is faster**, by 22 to 48% compared with `net/http`. It has an HTTP server of its own, so middleware and handlers for `net/http` do not simply work there.
+- **With one connection, all except Fiber are about equally fast.** Most of the time goes into the connection. Single runs differ by up to 50%, so this is not a ranking.
+- **With many connections, Goflow answers 38 to 64% more requests** than `net/http`, chi, Echo, and bunrouter, and about as many as Fiber.
+- **That lead comes from JSON, not from the router.** The others use `encoding/json`, as most applications do. With a faster JSON library they would come closer.
+- Fiber has an HTTP server of its own, so middleware and handlers for `net/http` do not simply work there.
 - All of them check the input. Only the first row also checks the output.
 
 If your handler waits for a database, that takes far longer than anything here.
@@ -24,14 +27,14 @@ If your handler waits for a database, that takes far longer than anything here.
 
 Nanoseconds for one request:
 
-| Routes | Goflow | chi | bunrouter | `ServeMux` |
-|---|---|---|---|---|
-| 1 route | 144 | 275 | 25 | 200 |
-| 500 routes | 171 | 391 | 55 | 218 |
-| 1 parameter | 146 | 592 | 50 | 153 |
-| 5 parameters | 293 | 905 | 226 | 508 |
+| Routes | Goflow | chi | Echo | bunrouter | `ServeMux` |
+|---|---|---|---|---|---|
+| 1 route | 177 | 341 | 89 | 29 | 228 |
+| 500 routes | 199 | 462 | 107 | 65 | 247 |
+| 1 parameter | 182 | 747 | 90 | 64 | 188 |
+| 5 parameters | 364 | 1,112 | 207 | 281 | 601 |
 
-bunrouter is the fastest router here. The difference of about 0.1 µs is small beside the 30 µs of a whole request.
+Echo and bunrouter are faster routers. The difference of about 0.1 µs is small beside the 13 µs of a whole request.
 
 ## Only the checks
 
@@ -39,10 +42,21 @@ Microseconds for reading JSON into a struct:
 
 | Input | `json.Unmarshal`, no checks | Checks by hand | Goflow |
 |---|---|---|---|
-| 100 B | 1.4 | 3.0 | 2.0 |
-| 1 KB | 11.5 | 16.4 | 15.1 |
-| 10 KB | 107 | 140 | 145 |
-| 100 KB | 1,062 | 1,354 | 1,493 |
+| 100 B | 1.6 | 3.5 | 0.8 |
+| 1 KB | 13.6 | 20.0 | 6.9 |
+| 10 KB | 129 | 171 | 67 |
+| 100 KB | 1,251 | 1,604 | 638 |
+
+Goflow checks your data and fills the struct in one pass. It uses ordinary Go: no `unsafe`, and no generated code.
+
+## Compared with version 0.1.0
+
+Both versions in the same run, for 1 KB of JSON:
+
+| | 0.1.0 | 0.2.0 |
+|---|---|---|
+| Check and read the input | 18.7 µs | 6.9 µs |
+| Whole request, without the network | 33.5 µs | 13.7 µs |
 
 ## Long tests
 
