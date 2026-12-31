@@ -20,7 +20,7 @@ type Context struct {
 
 	route  *compiled // nil for unmatched requests
 	path   string    // the matched path, of which the parameters are parts
-	params [5]route.Span
+	params [inlineParams]route.Span
 	values *contextValue
 	lazy   *lazyState
 

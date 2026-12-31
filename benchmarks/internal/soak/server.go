@@ -1,4 +1,4 @@
-package main
+package soak
 
 import (
 	"context"
@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -20,8 +19,6 @@ import (
 	"github.com/RajaARK99/goflow/middleware"
 	"github.com/RajaARK99/goflow/z"
 )
-
-var secret = []byte(strings.Repeat("s", 32))
 
 type payment interface{ isPayment() }
 
@@ -60,17 +57,6 @@ type tick struct {
 	At int64 `json:"at"`
 }
 
-// stats is what the server knows about itself, after a garbage collection.
-type stats struct {
-	HeapKB     int `json:"heapKB"`
-	Objects    int `json:"objects"`
-	ResidentKB int `json:"residentKB"`
-	Goroutines int `json:"goroutines"`
-	Files      int `json:"files"`
-	Uploads    int `json:"uploads"`
-	Listeners  int `json:"listeners"`
-}
-
 type room struct {
 	mu        sync.Mutex
 	n         int
@@ -78,7 +64,7 @@ type room struct {
 }
 
 func (r *room) join() (chan *goflow.Event[tick], func()) {
-	ch := make(chan *goflow.Event[tick], 8)
+	ch := make(chan *goflow.Event[tick], listenerBuffer)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.listeners[ch] = true
@@ -103,24 +89,13 @@ func (r *room) say() int {
 	return len(r.listeners)
 }
 
-func residentKB() int {
-	b, _ := os.ReadFile("/proc/self/status")
-	for line := range strings.Lines(string(b)) {
-		if v, ok := strings.CutPrefix(line, "VmRSS:"); ok {
-			n, _ := strconv.Atoi(strings.Fields(v)[0])
-			return n
-		}
-	}
-	return 0
-}
-
 func newServer() *goflow.Router {
 	live := &room{listeners: map[chan *goflow.Event[tick]]bool{}}
 	orders := z.For(func(o *order, r *z.Rules) {
 		r.Field(&o.Pay, z.DiscriminatedUnion[payment]("type", []z.VariantDef{z.Variant[card](z.For[card]()), z.Variant[bank](z.For[bank]())}))
 		r.Field(&o.Items, z.Array(z.For[item]()).Min(1))
 	})
-	users := jwtauth.Bearer("jwt", jwtauth.Config{Key: secret, Issuer: "soak", Audience: "soak"},
+	users := jwtauth.Bearer("jwt", jwtauth.Config{Key: secret, Issuer: issuer, Audience: issuer},
 		func(_ context.Context, c jwtauth.Claims) (string, error) { return c.Subject, nil })
 	none := func(*goflow.Context, goflow.None) (goflow.None, error) { return goflow.None{}, nil }
 
@@ -131,12 +106,12 @@ func newServer() *goflow.Router {
 	)
 	api.Use(middleware.RequestID(middleware.RequestIDConfig{}), middleware.Compress())
 	api.POST("/orders", goflow.Procedure().Input(orders).Output(orders).
-		Handler(func(_ *goflow.Context, in order) (order, error) { return in, nil }), goflow.With(middleware.Timeout(time.Minute)))
+		Handler(func(_ *goflow.Context, in order) (order, error) { return in, nil }), goflow.With(middleware.Timeout(orderTimeout)))
 	api.GET("/me", goflow.Procedure().Auth(users).Handler(func(c *goflow.Context, _ goflow.None) (goflow.None, error) {
-		return goflow.None{}, c.Text(200, users.Principal(c))
+		return goflow.None{}, c.Text(http.StatusOK, users.Principal(c))
 	}))
 	api.GET("/limited", goflow.Procedure().Handler(none),
-		goflow.With(middleware.RateLimit(middleware.Limit{Requests: 5, Per: time.Second, TrustedProxies: []string{"127.0.0.0/8", "::1"}})))
+		goflow.With(middleware.RateLimit(middleware.Limit{Requests: requestsPerSecond, Per: time.Second, TrustedProxies: []string{"127.0.0.0/8", "::1"}})))
 	api.POST("/files", goflow.Procedure().Input(z.For[upload](), goflow.Multipart()).
 		Handler(func(c *goflow.Context, in upload) (goflow.None, error) {
 			f, err := in.File.Open()
@@ -148,7 +123,7 @@ func newServer() *goflow.Router {
 			if err != nil {
 				return goflow.None{}, err
 			}
-			return goflow.None{}, c.Text(200, strconv.FormatInt(n, 10))
+			return goflow.None{}, c.Text(http.StatusOK, strconv.Itoa(int(n)))
 		}))
 	api.GET("/error", func(*goflow.Context) error { return errors.New("broken") }, goflow.Hidden())
 	api.GET("/panic", func(*goflow.Context) error { panic("broken") }, goflow.Hidden())
@@ -181,10 +156,11 @@ func newServer() *goflow.Router {
 			}
 		}
 	}), goflow.Hidden())
-	api.POST("/say", func(c *goflow.Context) error { return c.Text(200, strconv.Itoa(live.say())) }, goflow.Hidden())
+	api.POST("/say", func(c *goflow.Context) error { return c.Text(http.StatusOK, strconv.Itoa(live.say())) }, goflow.Hidden())
 	api.GET("/stats", func(c *goflow.Context) error {
-		runtime.GC()
-		runtime.GC() // a sync.Pool is emptied by the second one
+		for range collectionsPerStat {
+			runtime.GC()
+		}
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)
 		files, _ := os.ReadDir("/proc/self/fd")
@@ -192,7 +168,7 @@ func newServer() *goflow.Router {
 		live.mu.Lock()
 		defer live.mu.Unlock()
 		return c.JSON(http.StatusOK, stats{
-			HeapKB: int(m.HeapAlloc >> 10), Objects: int(m.HeapObjects), ResidentKB: residentKB(),
+			HeapKB: int(m.HeapAlloc / kilobyte), Objects: int(m.HeapObjects), ResidentKB: residentKB(),
 			Goroutines: runtime.NumGoroutine(), Files: len(files), Uploads: len(uploads), Listeners: len(live.listeners),
 		})
 	}, goflow.Hidden())

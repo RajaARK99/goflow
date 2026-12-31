@@ -30,29 +30,42 @@ type Item struct {
 	Gift  bool    `json:"gift"`
 }
 
+// The rules, which Schema, StructSchema, and Check share.
+const (
+	minCustomer, maxCustomer = 2, 100
+	maxNote                  = 500
+	minSKU, maxSKU           = 3, 20
+	minCount, maxCount       = 1, 1000
+	minItems                 = 1
+
+	// For the values that New makes.
+	prices = 500
+	cents  = 0.25
+)
+
 // Schema describes Order for Goflow.
 var Schema = z.Object(
-	z.Field("customer", z.String().Min(2).Max(100)),
+	z.Field("customer", z.String().Min(minCustomer).Max(maxCustomer)),
 	z.Field("email", z.Email()),
-	z.Field("note", z.String().Max(500)),
+	z.Field("note", z.String().Max(maxNote)),
 	z.Field("items", z.Array(z.Object(
-		z.Field("sku", z.String().Min(3).Max(20)),
-		z.Field("count", z.Int().Min(1).Max(1000)),
+		z.Field("sku", z.String().Min(minSKU).Max(maxSKU)),
+		z.Field("count", z.Int().Min(minCount).Max(maxCount)),
 		z.Field("price", z.Number().Min(0)),
 		z.Field("gift", z.Bool()),
-	)).Min(1)),
+	)).Min(minItems)),
 )
 
 // StructSchema is Schema, made from the structs.
 var StructSchema = z.For(func(o *Order, r *z.Rules) {
-	r.String(&o.Customer).Min(2).Max(100)
+	r.String(&o.Customer).Min(minCustomer).Max(maxCustomer)
 	r.Field(&o.Email, z.Email())
-	r.String(&o.Note).Max(500)
+	r.String(&o.Note).Max(maxNote)
 	r.Field(&o.Items, z.Array(z.For(func(i *Item, r *z.Rules) {
-		r.String(&i.SKU).Min(3).Max(20)
-		r.Int(&i.Count).Min(1).Max(1000)
+		r.String(&i.SKU).Min(minSKU).Max(maxSKU)
+		r.Int(&i.Count).Min(minCount).Max(maxCount)
 		r.Number(&i.Price).Min(0)
-	})).Min(1))
+	})).Min(minItems))
 })
 
 var email = regexp.MustCompile(`^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$`)
@@ -60,13 +73,13 @@ var email = regexp.MustCompile(`^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-
 // Check applies the rules of Schema by hand, as an application without a
 // schema library would.
 func (o *Order) Check() error {
-	if n := utf8.RuneCountInString(o.Customer); n < 2 || n > 100 {
+	if n := utf8.RuneCountInString(o.Customer); n < minCustomer || n > maxCustomer {
 		return errors.New("customer")
 	}
 	if !email.MatchString(o.Email) {
 		return errors.New("email")
 	}
-	if utf8.RuneCountInString(o.Note) > 500 {
+	if utf8.RuneCountInString(o.Note) > maxNote {
 		return errors.New("note")
 	}
 	if len(o.Items) < 1 {
@@ -74,7 +87,7 @@ func (o *Order) Check() error {
 	}
 	for i := range o.Items {
 		it := &o.Items[i]
-		if n := utf8.RuneCountInString(it.SKU); n < 3 || n > 20 || it.Count < 1 || it.Count > 1000 || it.Price < 0 {
+		if n := utf8.RuneCountInString(it.SKU); n < minSKU || n > maxSKU || it.Count < minCount || it.Count > maxCount || it.Price < 0 {
 			return errors.New("item")
 		}
 	}
@@ -101,7 +114,7 @@ func Decode(data []byte) (Order, error) {
 func New(size int) Order {
 	o := Order{Customer: "Ada Lovelace", Email: "ada@example.com"}
 	for i := 0; ; i++ {
-		o.Items = append(o.Items, Item{SKU: fmt.Sprintf("SKU-%05d", i), Count: i%1000 + 1, Price: float64(i%500) + 0.25, Gift: i%2 == 0})
+		o.Items = append(o.Items, Item{SKU: fmt.Sprintf("SKU-%05d", i), Count: i%maxCount + 1, Price: float64(i%prices) + cents, Gift: i%2 == 0})
 		if len(JSON(o)) >= size {
 			return o
 		}

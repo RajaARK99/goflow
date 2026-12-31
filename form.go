@@ -17,11 +17,6 @@ const (
 
 	formMultipart  = "multipart/form-data"
 	formURLEncoded = "application/x-www-form-urlencoded"
-
-	defaultMaxUpload    = 32 << 20
-	defaultUploadMemory = 1 << 20
-	maxParts            = 100
-	maxFormText         = 1 << 20
 )
 
 var (

@@ -25,9 +25,6 @@ func hasOwnForm(t reflect.Type) bool {
 	return slices.ContainsFunc(customTypes, reflect.PointerTo(t).Implements)
 }
 
-// maxTypeDepth stops at types that contain themselves, such as type T []T.
-const maxTypeDepth = 20
-
 // nodeFor returns the schema that follows from the type of a field.
 func nodeFor(t reflect.Type, depth int) (*node, error) {
 	t, optional := indirect(t)

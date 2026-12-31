@@ -11,12 +11,6 @@ import (
 // that is nested too deeply.
 var ErrInvalidJSON = errors.New("invalid JSON")
 
-const (
-	maxIssues = 100
-	maxFound  = 1000 // after so many, unions no longer explain every variant
-	maxDepth  = 128
-)
-
 // walker checks JSON text against a compiled schema in one pass. It also
 // writes the canonical form of the text, in which defaults are filled in,
 // values are cleaned up, and only accepted keys remain. Decoding that form

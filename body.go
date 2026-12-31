@@ -9,13 +9,6 @@ import (
 	"time"
 )
 
-const (
-	defaultBodyTimeout = 30 * time.Second
-	// slowest is the speed that is enough to go on after the time for the
-	// body, in bytes per second.
-	slowest = 16 << 10
-)
-
 var errBodyTimeout = NewError(http.StatusRequestTimeout, "body_timeout", "The request body arrived too slowly.")
 
 // WithBodyTimeout sets how long a client may take to send a request body. A
@@ -52,7 +45,7 @@ func (c *Context) limitedBody() (body io.Reader, done func()) {
 	if set(start.Add(d)) != nil {
 		return body, func() {} // the server does not support it
 	}
-	t := &timedBody{r: body, set: set, start: start, timeout: d, next: slowest * 4}
+	t := &timedBody{r: body, set: set, start: start, timeout: d, next: deadlineStep}
 	return t, func() {
 		if t.err == nil || t.err == io.EOF {
 			_ = set(time.Time{})
@@ -82,8 +75,8 @@ func (t *timedBody) Read(b []byte) (int, error) {
 	n, err := t.r.Read(b)
 	t.err = err
 	if t.read += int64(n); t.read >= t.next && err == nil {
-		t.next = t.read + slowest*4
-		_ = t.set(t.start.Add(t.timeout + time.Duration(t.read/slowest)*time.Second))
+		t.next = t.read + deadlineStep
+		_ = t.set(t.start.Add(t.timeout + time.Duration(t.read/slowestBody)*time.Second))
 	}
 	return n, err
 }
@@ -121,7 +114,7 @@ func (c *Context) readBody() ([]byte, error) {
 	var buf bytes.Buffer
 	if n := c.req.ContentLength; n > 0 {
 		// A client can claim any length, so do not trust a large one.
-		buf.Grow(int(min(n, 1<<20)) + bytes.MinRead)
+		buf.Grow(int(min(n, maxFirstBuffer)) + bytes.MinRead)
 	}
 	if _, err := buf.ReadFrom(body); err != nil {
 		return nil, bodyError(err, errBodyRead)

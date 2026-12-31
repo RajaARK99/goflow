@@ -11,8 +11,7 @@ var errTooComplex = errors.New("too much work for the unions of the schema")
 // spend limits the work for data that is read more than once, because nested
 // unions could multiply it.
 func (w *walker) spend(n int) error {
-	const attempt = 64 // what starting again costs, in bytes
-	if w.reread += n + attempt; w.reread > 16*len(w.src.data)+1<<18 {
+	if w.reread += n + attemptCost; w.reread > rereadFactor*len(w.src.data)+rereadAllowance {
 		return errTooComplex
 	}
 	return nil

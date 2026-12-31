@@ -153,7 +153,7 @@ func (b ProcedureBuilder) Errors(errs ...*Error) ProcedureBuilder {
 		if e == nil {
 			return b.problem("a documented error is nil")
 		}
-		if e.Status < 400 || e.Status > 599 || e.Code == "" {
+		if e.Status < minError || e.Status > maxError || e.Code == "" {
 			return b.problem("the documented error %q needs a code and a status from 400 to 599, not %d", e.Code, e.Status)
 		}
 	}
@@ -164,7 +164,7 @@ func (b ProcedureBuilder) Errors(errs ...*Error) ProcedureBuilder {
 // Status sets the status of a successful response, from 200 to 299. The
 // default is 200, or 204 if the output type is [None].
 func (b ProcedureBuilder) Status(code int) ProcedureBuilder {
-	if code < 200 || code > 299 {
+	if code < minFinalStatus || code > maxSuccess {
 		return b.problem("status %d is not a success", code)
 	}
 	b.status = code

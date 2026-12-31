@@ -17,7 +17,7 @@ type response struct {
 
 // WriteHeader records the status and passes it on.
 func (w *response) WriteHeader(status int) {
-	if w.status == 0 && (status >= 200 || status == http.StatusSwitchingProtocols) {
+	if w.status == 0 && (status >= minFinalStatus || status == http.StatusSwitchingProtocols) {
 		w.status = status
 	}
 	w.ResponseWriter.WriteHeader(status)
@@ -57,9 +57,6 @@ func (c *Context) Committed() bool { return c.res.status != 0 }
 func (c *Context) Status() int { return c.res.status }
 
 var buffers = sync.Pool{New: func() any { return new(bytes.Buffer) }}
-
-// maxPooledBuffer keeps one large response from pinning memory.
-const maxPooledBuffer = 64 << 10
 
 func getBuffer() *bytes.Buffer {
 	buf := buffers.Get().(*bytes.Buffer)
@@ -123,7 +120,7 @@ func (c *Context) canRespond(status int) error {
 		return errors.New("goflow: response after the handler returned")
 	case c.Committed():
 		return fmt.Errorf("goflow: response already started with status %d", c.Status())
-	case status < 200 || status > 999:
+	case status < minFinalStatus || status > maxStatus:
 		return fmt.Errorf("goflow: invalid response status %d", status)
 	}
 	return nil

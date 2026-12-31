@@ -33,8 +33,8 @@ import (
 
 	zog "github.com/Oudwins/zog"
 	"github.com/Oudwins/zog/pkgs/internals"
-	"github.com/Oudwins/zog/pkgs/zss/core"
-	"github.com/Oudwins/zog/pkgs/zss/jsonschema"
+	zsscore "github.com/Oudwins/zog/pkgs/zss/core"
+	zjsonschema "github.com/Oudwins/zog/pkgs/zss/jsonschema"
 	"github.com/Oudwins/zog/zconst"
 
 	"github.com/RajaARK99/goflow"

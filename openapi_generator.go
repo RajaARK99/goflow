@@ -123,7 +123,8 @@ func generate(cfg *OpenAPIConfig, ops []*operation) (*apiDocument, []Diagnostic,
 	if err != nil {
 		return nil, nil, fmt.Errorf("OpenAPI: %w", err)
 	}
-	return &apiDocument{body, fmt.Sprintf("%q", fmt.Sprintf("%x", sha256.Sum256(body))[:32])}, g.diagnostics, nil
+	sum := sha256.Sum256(body)
+	return &apiDocument{body, etagOf(sum[:])}, g.diagnostics, nil
 }
 
 func (g *generator) report(op *operation, code, format string, args ...any) {

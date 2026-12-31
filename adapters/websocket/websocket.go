@@ -34,6 +34,13 @@ import (
 	"github.com/RajaARK99/goflow/z"
 )
 
+// Defaults of Config.
+const (
+	defaultMaxMessage   = 64 << 10 // bytes
+	defaultSendTimeout  = 10 * time.Second
+	defaultPingInterval = 30 * time.Second
+)
+
 // Config has the limits of a connection. The zero value is fine.
 type Config struct {
 	// MaxMessage is the largest message in bytes. The default is 64 KiB.
@@ -177,13 +184,13 @@ type handler[In, Out any] struct {
 // Mistakes in the schemas make [goflow.Router.Finalize] fail.
 func Handler[In, Out any](cfg Config, in, out z.Schema, fn func(ctx *goflow.Context, conn *Conn[In, Out]) error) *goflow.Endpoint {
 	if cfg.MaxMessage == 0 {
-		cfg.MaxMessage = 64 << 10
+		cfg.MaxMessage = defaultMaxMessage
 	}
 	if cfg.SendTimeout == 0 {
-		cfg.SendTimeout = 10 * time.Second
+		cfg.SendTimeout = defaultSendTimeout
 	}
 	if cfg.PingInterval == 0 {
-		cfg.PingInterval = 30 * time.Second
+		cfg.PingInterval = defaultPingInterval
 	}
 	h := handler[In, Out]{cfg: cfg, fn: fn}
 	var errs []error

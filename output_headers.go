@@ -49,6 +49,8 @@ func checkOutputHeaders[O any](b ProcedureBuilder) error {
 	return err
 }
 
+const del = 0x7f // the control character that is not below the space
+
 // splitHeaders moves the fields of a JSON object to response headers and
 // returns the rest.
 func (c *Context) splitHeaders(data []byte, fields []fieldSource) ([]byte, error) {
@@ -90,7 +92,7 @@ func (c *Context) splitHeaders(data []byte, fields []fieldSource) ([]byte, error
 				return nil, err
 			}
 			text = string(b)
-			if strings.ContainsFunc(text, func(r rune) bool { return r < ' ' && r != '\t' || r == 0x7f }) {
+			if strings.ContainsFunc(text, func(r rune) bool { return r < ' ' && r != '\t' || r == del }) {
 				return nil, fmt.Errorf("the output field %q has characters that a header cannot hold", name)
 			}
 		}

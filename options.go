@@ -8,8 +8,6 @@ import (
 	"github.com/RajaARK99/goflow/z"
 )
 
-const defaultMaxBody = 1 << 20
-
 // Option configures a [Router].
 type Option func(*config)
 

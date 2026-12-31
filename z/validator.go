@@ -48,8 +48,6 @@ func WithMessages(fn func(Issue) string) ParseOption {
 // walkers keeps the buffers of finished walks. Results never refer to them.
 var walkers = sync.Pool{New: func() any { return new(walker) }}
 
-const maxPooledBuffer = 64 << 10
-
 func newWalker(s *sources, opts []ParseOption) *walker {
 	w := walkers.Get().(*walker)
 	if w.sources = s; s != nil {

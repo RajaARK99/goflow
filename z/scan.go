@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"io"
+	"math"
 	"unicode/utf8"
 )
 
@@ -145,7 +146,7 @@ func (s *scanner) literal(want string) ([]byte, error) {
 }
 
 // plain marks the bytes that need no attention inside text.
-var plain = func() (t [256]bool) {
+var plain = func() (t [math.MaxUint8 + 1]bool) {
 	for c := ' '; c < utf8.RuneSelf; c++ {
 		t[c] = c != '"' && c != '\\'
 	}
@@ -286,8 +287,8 @@ func (n *nameSet) add(name string) bool {
 		}
 	}
 	n.list = append(n.list, name)
-	if len(n.list) == 16 { // from here on a map is faster
-		n.all = make(map[string]struct{}, 32)
+	if len(n.list) == listedNames {
+		n.all = make(map[string]struct{}, 2*listedNames)
 		for _, s := range n.list {
 			n.all[s] = struct{}{}
 		}

@@ -24,7 +24,7 @@ func (w *walker) enum(n *compiled, v any, raw []byte) {
 		return
 	}
 	if f, ok := v.(float64); ok && f == math.Trunc(f) && math.Abs(f) <= maxSafeInt {
-		w.out = strconv.AppendInt(w.out, int64(f), 10) // 5.0 must decode into an integer
+		w.out = strconv.AppendInt(w.out, int64(f), decimal) // 5.0 must decode into an integer
 		return
 	}
 	w.write(raw)
@@ -111,12 +111,12 @@ func size(c *check, got int) (iss Issue, ok bool) {
 
 func (w *walker) number(n *compiled, raw []byte) {
 	if n.kind == kindInt {
-		if v, err := strconv.ParseInt(string(raw), 10, 64); err == nil && v >= n.min && v <= n.max {
+		if v, err := strconv.ParseInt(string(raw), decimal, bits64); err == nil && v >= n.min && v <= n.max {
 			w.intChecks(n, v)
 			return
 		}
 	}
-	f, _ := strconv.ParseFloat(string(raw), 64) // overflow gives an infinity
+	f, _ := strconv.ParseFloat(string(raw), bits64) // overflow gives an infinity
 	switch {
 	case n.kind != kindInt && n.kind != kindNumber && n.kind != kindEnum:
 		w.mismatch(n, "number", f, false)
@@ -162,7 +162,7 @@ func (w *walker) float(n *compiled, f float64) {
 }
 
 func (w *walker) int(n *compiled, f float64, raw []byte) {
-	v, err := strconv.ParseInt(string(raw), 10, 64)
+	v, err := strconv.ParseInt(string(raw), decimal, bits64)
 	if err != nil && !errors.Is(err, strconv.ErrRange) {
 		// Written with a fraction or exponent. Beyond the safe range f may
 		// not be the number that was written.
@@ -200,7 +200,7 @@ func (w *walker) int(n *compiled, f float64, raw []byte) {
 // intChecks writes v and applies the rules added to the schema.
 func (w *walker) intChecks(n *compiled, v int64) {
 	if !w.quiet {
-		w.out = strconv.AppendInt(w.out, v, 10)
+		w.out = strconv.AppendInt(w.out, v, decimal)
 	}
 
 	for i := range n.checks {

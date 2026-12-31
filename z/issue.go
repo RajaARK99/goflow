@@ -185,7 +185,7 @@ func display(v any) string {
 	case string:
 		return `"` + v + `"`
 	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
+		return strconv.FormatFloat(v, 'f', -1, bits64)
 	}
 	return fmt.Sprint(v)
 }

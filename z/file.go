@@ -58,7 +58,7 @@ func (u Upload) SaveTo(path string) (err error) {
 		return err
 	}
 	defer src.Close()
-	dst, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	dst, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, savedMode)
 	if err != nil {
 		return err
 	}

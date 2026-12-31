@@ -100,9 +100,9 @@ func tagValue(n *node, s string) (any, error) {
 	case kindString:
 		return s, nil
 	case kindInt:
-		v, err = strconv.ParseInt(s, 10, 64)
+		v, err = strconv.ParseInt(s, decimal, bits64)
 	case kindNumber:
-		v, err = strconv.ParseFloat(s, 64)
+		v, err = strconv.ParseFloat(s, bits64)
 	case kindBool:
 		v, err = strconv.ParseBool(s)
 	case kindEnum:
@@ -110,9 +110,9 @@ func tagValue(n *node, s string) (any, error) {
 		case string:
 			return s, nil
 		case int64:
-			v, err = strconv.ParseInt(s, 10, 64)
+			v, err = strconv.ParseInt(s, decimal, bits64)
 		case float64:
-			v, err = strconv.ParseFloat(s, 64)
+			v, err = strconv.ParseFloat(s, bits64)
 		default:
 			v, err = strconv.ParseBool(s)
 		}
@@ -155,19 +155,19 @@ func (m tagMethod[S]) apply(r tagRule, s *S) (*node, error) {
 	bad := fmt.Errorf("%q is not a number that fits", r.arg)
 	switch {
 	case m.num != nil:
-		v, err := strconv.ParseFloat(r.arg, 64)
+		v, err := strconv.ParseFloat(r.arg, bits64)
 		if err != nil {
 			return nil, bad
 		}
 		s = m.num(s, v, r.msg...)
 	case m.int != nil:
-		v, err := strconv.ParseInt(r.arg, 10, 64)
+		v, err := strconv.ParseInt(r.arg, decimal, bits64)
 		if err != nil {
 			return nil, bad
 		}
 		s = m.int(s, v, r.msg...)
 	case m.len != nil:
-		v, err := strconv.ParseInt(r.arg, 10, 32)
+		v, err := strconv.ParseInt(r.arg, decimal, lengthBits)
 		if err != nil {
 			return nil, bad
 		}

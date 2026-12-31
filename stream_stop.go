@@ -34,7 +34,7 @@ func (r *Router) waitForStreams(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(5 * time.Millisecond):
+		case <-time.After(streamPoll):
 		}
 	}
 	return nil

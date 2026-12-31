@@ -49,7 +49,7 @@ func partFile(p *multipart.Part) (name string, isFile bool) {
 	if name == "." || name == ".." {
 		name = ""
 	}
-	for len(name) > 255 {
+	for len(name) > maxFileName {
 		_, size := utf8.DecodeLastRuneInString(name)
 		name = name[:len(name)-size]
 	}
@@ -77,8 +77,7 @@ func (f *formData) remove(c *Context) {
 // otherwise.
 func (f *formData) store(r io.Reader, name string, memory *int64) (File, error) {
 	var buf bytes.Buffer
-	const enoughToDetect = 512
-	n, err := io.Copy(&buf, io.LimitReader(r, max(*memory, enoughToDetect)+1))
+	n, err := io.Copy(&buf, io.LimitReader(r, max(*memory, sniffedBytes)+1))
 	if err != nil {
 		return File{}, err
 	}

@@ -20,8 +20,8 @@ const (
 
 // Changed by tests only.
 var (
-	heartbeat    = 15 * time.Second
-	eventTimeout = 10 * time.Second
+	heartbeat    = defaultHeartbeat
+	eventTimeout = defaultEventTimeout
 )
 
 // ErrStreamClosed is returned by the methods of [Stream] if the client has

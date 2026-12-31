@@ -71,8 +71,6 @@ func DiscriminatedUnion[U any](field string, variants []VariantDef, msg ...strin
 	return s
 }
 
-const maxVariants = 64
-
 func newUnion[U any](field string, variants []VariantDef, msg []string) *UnionSchema {
 	u := &union{slices.Clone(variants), field, unmarshalerFor[U]()}
 	n := &node{kind: kindUnion, msg: text(msg), union: u}
