@@ -25,16 +25,31 @@ import (
 	"github.com/RajaARK99/goflow/benchmarks/internal/payload"
 )
 
-const addr = "127.0.0.1:18090"
+const (
+	addr = "127.0.0.1:18090"
+
+	defaultRounds = 5
+	defaultWarm   = 2 * time.Second
+	defaultTime   = 5 * time.Second
+	defaultSize   = 1 << 10 // bytes
+
+	startAttempts = 100
+	startPause    = 50 * time.Millisecond
+	readBuffer    = 8 << 10
+	expectedCount = 1 << 16 // requests of one connection
+
+	median, p95, p99 = .5, .95, .99
+	perMicrosecond   = float64(time.Microsecond)
+)
 
 func main() {
 	server := flag.String("server", "", "path of the server binary")
 	kinds := flag.String("kinds", "goflow,goflow-input,nethttp,chi,bunrouter,fiber,fiber-immutable", "contestants")
 	conns := flag.String("conns", "1,64,256", "numbers of connections")
-	rounds := flag.Int("rounds", 5, "rounds; the contestants alternate within a round")
-	warm := flag.Duration("warm", 2*time.Second, "warm-up of each run")
-	dur := flag.Duration("dur", 5*time.Second, "measured time of each run")
-	size := flag.Int("size", 1<<10, "size of the body")
+	rounds := flag.Int("rounds", defaultRounds, "rounds; the contestants alternate within a round")
+	warm := flag.Duration("warm", defaultWarm, "warm-up of each run")
+	dur := flag.Duration("dur", defaultTime, "measured time of each run")
+	size := flag.Int("size", defaultSize, "size of the body")
 	flag.Parse()
 
 	body := payload.JSON(payload.New(*size))
@@ -51,8 +66,10 @@ func main() {
 				kind := ks[(i+round)%len(ks)]
 				lat := run(*server, kind, req, len(body), n, *warm, *dur)
 				slices.Sort(lat)
-				at := func(q float64) float64 { return float64(lat[int(q*float64(len(lat)-1))].Nanoseconds()) / 1000 }
-				fmt.Printf("%d %d %s %.0f %.1f %.1f %.1f\n", round+1, n, kind, float64(len(lat))/dur.Seconds(), at(.5), at(.95), at(.99))
+				at := func(q float64) float64 {
+					return float64(lat[int(q*float64(len(lat)-1))].Nanoseconds()) / perMicrosecond
+				}
+				fmt.Printf("%d %d %s %.0f %.1f %.1f %.1f\n", round+1, n, kind, float64(len(lat))/dur.Seconds(), at(median), at(p95), at(p99))
 			}
 		}
 	}
@@ -65,12 +82,12 @@ func run(server, kind string, req []byte, want, conns int, warm, dur time.Durati
 		log.Fatal(err)
 	}
 	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
-	for range 100 {
+	for range startAttempts {
 		if c, err := net.Dial("tcp", addr); err == nil {
 			c.Close()
 			break
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(startPause)
 	}
 
 	start := time.Now().Add(warm)
@@ -84,8 +101,8 @@ func run(server, kind string, req []byte, want, conns int, warm, dur time.Durati
 				log.Fatal(err)
 			}
 			defer c.Close()
-			r := bufio.NewReaderSize(c, 8<<10)
-			lat := make([]time.Duration, 0, 1<<16)
+			r := bufio.NewReaderSize(c, readBuffer)
+			lat := make([]time.Duration, 0, expectedCount)
 			for {
 				t := time.Now()
 				if t.After(end) {

@@ -1,18 +1,12 @@
 package goflow
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net/http"
 	"os"
 	"time"
-)
-
-const (
-	defaultBodyTimeout = 30 * time.Second
-	// slowest is the speed that is enough to go on after the time for the
-	// body, in bytes per second.
-	slowest = 16 << 10
 )
 
 var errBodyTimeout = NewError(http.StatusRequestTimeout, "body_timeout", "The request body arrived too slowly.")
@@ -51,7 +45,7 @@ func (c *Context) limitedBody() (body io.Reader, done func()) {
 	if set(start.Add(d)) != nil {
 		return body, func() {} // the server does not support it
 	}
-	t := &timedBody{r: body, set: set, start: start, timeout: d, next: slowest * 4}
+	t := &timedBody{r: body, set: set, start: start, timeout: d, next: deadlineStep}
 	return t, func() {
 		if t.err == nil || t.err == io.EOF {
 			_ = set(time.Time{})
@@ -81,8 +75,8 @@ func (t *timedBody) Read(b []byte) (int, error) {
 	n, err := t.r.Read(b)
 	t.err = err
 	if t.read += int64(n); t.read >= t.next && err == nil {
-		t.next = t.read + slowest*4
-		_ = t.set(t.start.Add(t.timeout + time.Duration(t.read/slowest)*time.Second))
+		t.next = t.read + deadlineStep
+		_ = t.set(t.start.Add(t.timeout + time.Duration(t.read/slowestBody)*time.Second))
 	}
 	return n, err
 }
@@ -97,4 +91,47 @@ func bodyError(err error, other *Error) error {
 		return errBodyTimeout.WithCause(err)
 	}
 	return other.WithCause(err)
+}
+
+// Body reads and caches the request body. A body over the limit is an [Error]
+// with status 413. The limit does not apply to code that reads
+// Request().Body itself.
+func (c *Context) Body() ([]byte, error) {
+	l := c.more()
+	if !l.hasBody {
+		l.hasBody = true
+		l.body, l.bodyErr = c.readBody()
+	}
+	return l.body, l.bodyErr
+}
+
+func (c *Context) readBody() ([]byte, error) {
+	if c.req.Body == nil {
+		return nil, nil
+	}
+	body, done := c.limitedBody()
+	defer done()
+	var buf bytes.Buffer
+	if n := c.req.ContentLength; n > 0 {
+		// A client can claim any length, so do not trust a large one.
+		buf.Grow(int(min(n, maxFirstBuffer)) + bytes.MinRead)
+	}
+	if _, err := buf.ReadFrom(body); err != nil {
+		return nil, bodyError(err, errBodyRead)
+	}
+	return buf.Bytes(), nil
+}
+
+// BindJSON decodes the request body into dst without validation. Member names
+// are case-sensitive, duplicate names are rejected, and unknown members are
+// ignored.
+func (c *Context) BindJSON(dst any) error {
+	b, err := c.Body()
+	if err != nil {
+		return err
+	}
+	if len(b) == 0 {
+		return errBodyRequired
+	}
+	return decodeJSON(b, dst)
 }

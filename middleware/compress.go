@@ -13,9 +13,6 @@ import (
 	"github.com/RajaARK99/goflow"
 )
 
-// minCompressed is the size from which compression is worth its time.
-const minCompressed = 1 << 10
-
 // Compress sends text formats such as JSON with gzip, if the client accepts it
 // and the response has at least 1 KB. Event streams are left alone.
 //
@@ -60,7 +57,7 @@ func acceptsGzip(header []string) bool {
 			q := 1.0
 			if v, ok := strings.CutPrefix(strings.ReplaceAll(params, " ", ""), "q="); ok {
 				var err error
-				if q, err = strconv.ParseFloat(v, 64); err != nil {
+				if q, err = strconv.ParseFloat(v, bits64); err != nil {
 					q = 0
 				}
 			}
@@ -95,7 +92,7 @@ type gzipWriter struct {
 func (g *gzipWriter) decided() bool { return g.gz != nil || g.plain }
 
 func (g *gzipWriter) WriteHeader(status int) {
-	if g.status != 0 || status < 200 && status != http.StatusSwitchingProtocols {
+	if g.status != 0 || status < minFinalStatus && status != http.StatusSwitchingProtocols {
 		g.ResponseWriter.WriteHeader(status) // informational, or a mistake for net/http to report
 		return
 	}
@@ -110,7 +107,7 @@ func (g *gzipWriter) WriteHeader(status int) {
 func (g *gzipWriter) suitable() bool {
 	h := g.Header()
 	switch {
-	case g.status < 200, g.status == http.StatusNoContent, g.status == http.StatusNotModified, g.status == http.StatusPartialContent:
+	case g.status < minFinalStatus, g.status == http.StatusNoContent, g.status == http.StatusNotModified, g.status == http.StatusPartialContent:
 		return false
 	case h.Get("Content-Encoding") != "", h.Get("Content-Range") != "":
 		return false

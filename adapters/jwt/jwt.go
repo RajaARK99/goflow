@@ -79,13 +79,6 @@ func (c Claims) Decode(v any) error { return json.Unmarshal(c.raw, v) }
 // and cannot be fetched.
 var ErrKeysUnavailable = goflow.NewError(http.StatusServiceUnavailable, "auth_unavailable", "Authentication is not available. Try again later.")
 
-const (
-	maxToken       = 8 << 10
-	maxRemembered  = 10_000
-	rememberedTime = time.Minute
-	maxLeeway      = 5 * time.Minute
-)
-
 // Bearer accepts tokens in the header "Authorization: Bearer ...". The
 // function principal turns the claims of a valid token into what the handler
 // gets. It is called for every request, and can return [auth.ErrInvalid] to
@@ -117,18 +110,18 @@ type key struct {
 func newKey(k any) (key, error) {
 	switch k := k.(type) {
 	case []byte:
-		if len(k) < 32 {
+		if len(k) < minSecretBytes {
 			return key{}, errors.New("a secret needs at least 32 bytes")
 		}
 		return key{slices.Clone(k), []string{"HS256", "HS384", "HS512"}}, nil
 	case *rsa.PublicKey:
-		if k == nil || k.N == nil || k.N.BitLen() < 2048 {
+		if k == nil || k.N == nil || k.N.BitLen() < minRSABits {
 			return key{}, errors.New("an RSA key needs at least 2048 bits")
 		}
 		return key{k, []string{"RS256", "RS384", "RS512", "PS256", "PS384", "PS512"}}, nil
 	case *ecdsa.PublicKey:
 		if k != nil && k.Curve != nil {
-			if alg := map[int]string{256: "ES256", 384: "ES384", 521: "ES512"}[k.Curve.Params().BitSize]; alg != "" {
+			if alg := map[string]string{"P-256": "ES256", "P-384": "ES384", "P-521": "ES512"}[k.Curve.Params().Name]; alg != "" {
 				return key{k, []string{alg}}, nil
 			}
 		}
@@ -226,7 +219,7 @@ func (v *verifier) verify(ctx context.Context, token string) (Claims, error) {
 		if !now.Before(old.until) || len(v.known) >= maxRemembered {
 			delete(v.known, k)
 		}
-		if looked++; looked >= 4 {
+		if looked++; looked >= maxLooked {
 			break
 		}
 	}

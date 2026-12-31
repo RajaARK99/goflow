@@ -143,10 +143,10 @@ func (m *reporter) serve(c *goflow.Context, next goflow.HandlerFunc) (err error)
 			if s.status != 0 {
 				span.SetAttributes(semconv.HTTPResponseStatusCode(s.status))
 			}
-			if err != nil && s.status >= 500 {
+			if err != nil && s.status >= http.StatusInternalServerError {
 				span.RecordError(err)
 			}
-			if panicked || s.status >= 500 {
+			if panicked || s.status >= http.StatusInternalServerError {
 				span.SetStatus(codes.Error, "")
 				span.SetAttributes(errorType(s.status))
 			}
@@ -174,7 +174,7 @@ func (m *reporter) set(s series) attribute.Set {
 	if s.status != 0 { // otherwise the client had gone
 		attrs = append(attrs, semconv.HTTPResponseStatusCode(s.status))
 	}
-	if s.status >= 500 {
+	if s.status >= http.StatusInternalServerError {
 		attrs = append(attrs, errorType(s.status))
 	}
 	set := attribute.NewSet(attrs...)

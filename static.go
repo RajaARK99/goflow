@@ -167,7 +167,10 @@ func (s *static) etag(name string, content io.ReadSeeker) (string, error) {
 	if _, err := content.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
-	tag := fmt.Sprintf(`"%x"`, h.Sum(nil)[:16])
+	tag := etagOf(h.Sum(nil))
 	s.tags.Store(name, tag)
 	return tag, nil
 }
+
+// etagOf makes an ETag from a hash of the contents.
+func etagOf(hash []byte) string { return fmt.Sprintf(`"%x"`, hash[:etagBytes]) }

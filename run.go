@@ -13,12 +13,6 @@ import (
 	"time"
 )
 
-const (
-	headerTimeout = 5 * time.Second
-	idleTimeout   = 60 * time.Second
-	stopTimeout   = 10 * time.Second
-)
-
 // Run finalizes the router and serves it on addr, such as ":8080", until the
 // program is asked to stop:
 //

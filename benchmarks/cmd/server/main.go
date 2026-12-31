@@ -6,8 +6,9 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/RajaARK99/goflow/benchmarks"
 	"github.com/gofiber/fiber/v3"
+
+	"github.com/RajaARK99/goflow/benchmarks"
 )
 
 func main() {

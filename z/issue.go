@@ -12,17 +12,28 @@ import (
 // Code says what kind of problem an [Issue] is. The values are those of Zod.
 type Code string
 
+// The codes of issues.
 const (
-	InvalidType      Code = "invalid_type"  // wrong type, or absent
-	InvalidValue     Code = "invalid_value" // not one of the listed values
-	InvalidFormat    Code = "invalid_format"
-	InvalidKey       Code = "invalid_key"
-	TooSmall         Code = "too_small"
-	TooBig           Code = "too_big"
-	NotMultipleOf    Code = "not_multiple_of"
+	// InvalidType means that a value has the wrong type or is absent.
+	InvalidType Code = "invalid_type"
+	// InvalidValue means that a value is not one of those that are listed.
+	InvalidValue Code = "invalid_value"
+	// InvalidFormat means that text does not have the form it should have.
+	InvalidFormat Code = "invalid_format"
+	// InvalidKey means that a key of a record does not satisfy its schema.
+	InvalidKey Code = "invalid_key"
+	// TooSmall means that a number, length, or size is below the smallest.
+	TooSmall Code = "too_small"
+	// TooBig means that a number, length, or size is above the largest.
+	TooBig Code = "too_big"
+	// NotMultipleOf means that a number is not a multiple of another.
+	NotMultipleOf Code = "not_multiple_of"
+	// UnrecognizedKeys means that an object has fields it should not have.
 	UnrecognizedKeys Code = "unrecognized_keys"
-	InvalidUnion     Code = "invalid_union" // fits no variant
-	Custom           Code = "custom"        // reported by a refinement or transform
+	// InvalidUnion means that a value fits no variant of a union.
+	InvalidUnion Code = "invalid_union"
+	// Custom means that a refinement or transform refused a value.
+	Custom Code = "custom"
 )
 
 // Issue is one problem with the data. Which fields are set depends on Code.
@@ -185,7 +196,7 @@ func display(v any) string {
 	case string:
 		return `"` + v + `"`
 	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
+		return strconv.FormatFloat(v, 'f', -1, bits64)
 	}
 	return fmt.Sprint(v)
 }

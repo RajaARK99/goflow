@@ -918,11 +918,9 @@ The [specification](docs/goflow-specification.md) explains the design and the re
 ## Development
 
 ```sh
-go vet ./...
-go test ./...          # add -race where a C compiler is available
-(cd conformance && go test ./...)   # compares with independent validators
-(cd adapters/zog && go test ./...)
-(cd examples && go test ./...)
+scripts/check.sh   # format, vet, tests, and static analysis of all modules
 ```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the structure of the code and its rules.
 
 [MIT](LICENSE)

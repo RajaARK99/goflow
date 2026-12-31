@@ -94,8 +94,8 @@ var (
 	internalError       = NewError(http.StatusInternalServerError, "internal", "An internal error occurred.")
 
 	// errClientGone is reported to the hook but never written: there is
-	// nobody left to read it. 499 is a common convention in access logs.
-	errClientGone = NewError(499, "client_disconnected", "The client disconnected.")
+	// nobody left to read it.
+	errClientGone = NewError(statusClientGone, "client_disconnected", "The client disconnected.")
 )
 
 // run calls the handler and turns its outcome into a response.
@@ -161,7 +161,7 @@ func (c *Context) resolve(err error) *Error {
 	if e == nil {
 		e, _ = errors.AsType[*Error](err)
 	}
-	if e == nil || e.Status < 400 || e.Status > 599 || e.Code == "" {
+	if e == nil || e.Status < minError || e.Status > maxError || e.Code == "" {
 		return internalError
 	}
 	public := *e
@@ -176,7 +176,7 @@ func (c *Context) fail(ev ErrorEvent) {
 	ev.Committed = c.Committed()
 
 	level := slog.LevelDebug
-	if ev.Public.Status >= 500 {
+	if ev.Public.Status >= minServerError {
 		level = slog.LevelError
 	}
 	attrs := []slog.Attr{

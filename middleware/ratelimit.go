@@ -58,8 +58,6 @@ var (
 	ErrLimiterUnavailable = goflow.NewError(http.StatusServiceUnavailable, "limiter_unavailable", "The service is not available. Try again later.")
 )
 
-const storeTimeout = 100 * time.Millisecond
-
 // RateLimit refuses requests of clients that send too many, with status 429
 // and a Retry-After header. Every call has its own count, unless it is given
 // a Store that is used elsewhere with the same keys.
@@ -108,7 +106,7 @@ func RateLimit(l Limit) goflow.Middleware {
 				}
 			}
 			if wait > 0 {
-				c.SetHeader("Retry-After", strconv.FormatInt(int64(math.Ceil(wait.Seconds())), 10))
+				c.SetHeader("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 				return ErrRateLimited
 			}
 			return next(c)
@@ -164,17 +162,12 @@ func clientIP(trusted []netip.Prefix) func(*goflow.Context) string {
 			}
 		}
 		if addr.Is6() {
-			p, _ := addr.WithZone("").Prefix(64)
+			p, _ := addr.WithZone("").Prefix(ipv6Network)
 			addr = p.Addr()
 		}
 		return addr.String()
 	}
 }
-
-const (
-	shards      = 64
-	maxPerShard = 100_000 / shards
-)
 
 // MemoryStore counts requests in the memory of the process, for up to 100,000
 // clients at a time. The zero value is ready for use.
@@ -189,7 +182,7 @@ type shard struct {
 	// full holds, for each client, the time at which all of its requests are
 	// available again. A time in the past is the same as no entry.
 	full map[string]int64
-	_    [48]byte // keeps the locks of two shards out of one cache line
+	_    [cacheLine - shardFields]byte // keeps the locks of two shards out of one cache line
 }
 
 // Take implements [Store].
@@ -227,13 +220,13 @@ func (sh *shard) makeRoom(now int64) {
 	for k, full := range sh.full { // starts at a random entry
 		if full <= now {
 			delete(sh.full, k)
-		} else if looked >= 8 {
+		} else if looked >= enoughLooked {
 			if len(sh.full) >= maxPerShard {
 				delete(sh.full, k)
 			}
 			return
 		}
-		if looked++; looked >= 16 {
+		if looked++; looked >= maxLooked {
 			return
 		}
 	}

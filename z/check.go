@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"time"
 )
 
 type op uint8
@@ -196,29 +197,10 @@ func isAlnum(c byte) bool {
 	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9'
 }
 
+// isDate accepts exactly the form 2006-01-02.
 func isDate(s string) bool {
-	if len(s) != 10 || s[4] != '-' || s[7] != '-' {
-		return false
-	}
-	num := func(s string) int {
-		n := 0
-		for _, c := range []byte(s) {
-			if c < '0' || c > '9' {
-				return -1
-			}
-			n = n*10 + int(c-'0')
-		}
-		return n
-	}
-	y, m, d := num(s[:4]), num(s[5:7]), num(s[8:])
-	if y < 0 || m < 1 || m > 12 || d < 1 {
-		return false
-	}
-	days := [...]int{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}[m-1]
-	if m == 2 && y%4 == 0 && (y%100 != 0 || y%400 == 0) {
-		days = 29
-	}
-	return d <= days
+	_, err := time.Parse(time.DateOnly, s)
+	return err == nil
 }
 
 // trim removes the characters that JavaScript's trim removes.
@@ -230,6 +212,9 @@ func trim(s string) string {
 // 0.1+0.2 are multiples of 0.1.
 func isMultiple(v, step float64) bool {
 	ratio := v / step
-	const epsilon = 1.0 / (1 << 52)
-	return math.Abs(ratio-math.Round(ratio)) < 4*epsilon*max(math.Abs(ratio), 1)
+	const (
+		epsilon        = 1.0 / (1 << 52) // the relative distance between two float64
+		roundingErrors = 4
+	)
+	return math.Abs(ratio-math.Round(ratio)) < roundingErrors*epsilon*max(math.Abs(ratio), 1)
 }

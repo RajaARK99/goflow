@@ -82,9 +82,6 @@ func (c *compiler) fail(path string, err error) {
 	c.errs = append(c.errs, fmt.Errorf("%s: %w", path, err))
 }
 
-// maxSchemaDepth stops a Lazy function that builds a new schema on each call.
-const maxSchemaDepth = 200
-
 func (c *compiler) compile(n *node, path string, depth int) *compiled {
 	if done := c.memo[n]; done != nil {
 		return done
@@ -92,7 +89,7 @@ func (c *compiler) compile(n *node, path string, depth int) *compiled {
 	out := &compiled{node: n, maxItems: math.MaxInt, fallback: n.fallback}
 	c.memo[n] = out
 	if depth > maxSchemaDepth {
-		c.fail(path[:min(len(path), 40)]+"...", errors.New("nested too deeply; a Lazy function must return the same schema every time"))
+		c.fail(path[:min(len(path), maxShownPath)]+"...", errors.New("nested too deeply; a Lazy function must return the same schema every time"))
 		return out
 	}
 	for _, err := range n.problems {

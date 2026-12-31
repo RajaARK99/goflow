@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"net"
 	"net/http"
@@ -18,13 +19,6 @@ import (
 	"slices"
 	"sync"
 	"time"
-)
-
-const (
-	freshTime  = time.Hour
-	usableTime = 24 * time.Hour // if the provider cannot be reached
-	retryTime  = 10 * time.Second
-	maxKeySet  = 1 << 20
 )
 
 var errUnknownKey = errors.New("the token was signed with an unknown key")
@@ -53,7 +47,7 @@ func newKeySet(address string, client *http.Client) (*keySet, error) {
 		return nil, errors.New("JWKSURL must use https, because whoever changes the keys can sign tokens")
 	}
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+		client = &http.Client{Timeout: clientTimeout}
 	}
 	return &keySet{url: address, client: client}, nil
 }
@@ -118,7 +112,7 @@ func (s *keySet) refresh(now func() time.Time) {
 }
 
 func (s *keySet) fetch() (map[string]*key, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.url, nil)
 	if err != nil {
@@ -138,6 +132,9 @@ func (s *keySet) fetch() (map[string]*key, error) {
 	}
 	return parseKeySet(b)
 }
+
+// uncompressedPoint comes before the coordinates of a point (SEC 1).
+const uncompressedPoint = 4
 
 type jwk struct {
 	Kty, Kid, Use, Alg, Crv string
@@ -189,7 +186,7 @@ func (j jwk) public() (any, error) {
 	switch j.Kty {
 	case "RSA":
 		e := new(big.Int).SetBytes(number(j.E))
-		if !e.IsInt64() || e.Int64() < 3 || e.Int64() > 1<<31-1 {
+		if !e.IsInt64() || e.Int64() < minRSAExponent || e.Int64() > math.MaxInt32 {
 			return nil, errors.New("invalid exponent")
 		}
 		return &rsa.PublicKey{N: new(big.Int).SetBytes(number(j.N)), E: int(e.Int64())}, nil
@@ -198,12 +195,13 @@ func (j jwk) public() (any, error) {
 		if curve == nil {
 			return nil, errors.New("unknown curve")
 		}
-		size := (curve.Params().BitSize + 7) / 8
+		const bitsPerByte = 8
+		size := (curve.Params().BitSize + bitsPerByte - 1) / bitsPerByte // rounded up
 		x, y := number(j.X), number(j.Y)
 		if len(x) != size || len(y) != size {
 			return nil, errors.New("invalid point")
 		}
-		return ecdsa.ParseUncompressedPublicKey(curve, slices.Concat([]byte{4}, x, y)) // checks the point
+		return ecdsa.ParseUncompressedPublicKey(curve, slices.Concat([]byte{uncompressedPoint}, x, y)) // checks the point
 	case "OKP":
 		if j.Crv != "Ed25519" {
 			return nil, errors.New("unknown curve")

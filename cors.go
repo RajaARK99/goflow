@@ -105,8 +105,8 @@ func newCORS(cfg CORSConfig) (*cors, error) {
 		errs = append(errs, errors.New("MaxAge is negative"))
 	}
 	c.headers, c.expose = strings.Join(headers, ", "), strings.Join(cfg.Expose, ", ")
-	if s := int64(cfg.MaxAge / time.Second); s > 0 {
-		c.maxAge = strconv.FormatInt(s, 10)
+	if s := int(cfg.MaxAge / time.Second); s > 0 {
+		c.maxAge = strconv.Itoa(s)
 	}
 	return c, errors.Join(errs...)
 }

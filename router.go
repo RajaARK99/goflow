@@ -188,7 +188,7 @@ func (g *RouteGroup) OPTIONS[T RouteTarget](path string, target T, opts ...Route
 // caller returns the location of the first frame outside the registration
 // methods.
 func caller() string {
-	var pcs [8]uintptr
+	var pcs [callerDepth]uintptr
 	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs[:])])
 	for {
 		f, more := frames.Next()
