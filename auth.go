@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/RajaARK99/goflow/internal/ordered"
 )
@@ -142,4 +144,25 @@ func (c *Context) CheckCrossOrigin() error {
 		}
 	}
 	return errCrossOrigin.WithCause(err)
+}
+
+// CheckOrigin returns an error with status 403 if a browser sends the request
+// from another website, unless [WithCORS] allows that website to use
+// credentials. Unlike [Context.CheckCrossOrigin] it also covers GET requests.
+// WebSocket connections need it, because browsers open them from any website,
+// with cookies and without asking.
+func (c *Context) CheckOrigin() error {
+	origin := c.req.Header.Values("Origin")
+	if len(origin) == 0 {
+		return nil // not a browser
+	}
+	if len(origin) == 1 {
+		if u, err := url.Parse(origin[0]); err == nil && u.Host != "" && strings.EqualFold(u.Host, c.req.Host) {
+			return nil
+		}
+		if cors := c.router.cfg.cors; cors != nil && cors.creds && cors.allows(origin[0]) {
+			return nil
+		}
+	}
+	return errCrossOrigin.WithCause(fmt.Errorf("origin %q", origin))
 }

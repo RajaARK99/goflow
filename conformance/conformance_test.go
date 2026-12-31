@@ -125,6 +125,10 @@ func exampleAPI(t testing.TB, version string) *goflow.Router {
 			goflow.On[goflow.None](204, nil),
 		).
 		Handler(func(*goflow.Context, map[string]int) (any, error) { return goflow.None{}, nil }))
+	api.GET("/stream", goflow.Procedure().Events(userSchema).
+		Stream(func(*goflow.Context, goflow.None, *goflow.Stream[user]) error { return nil }))
+	api.GET("/lines", goflow.Procedure().Events(z.Int(), goflow.JSONLines()).
+		Stream(func(*goflow.Context, goflow.None, *goflow.Stream[int]) error { return nil }))
 	api.POST("/form", goflow.Procedure().Input(z.For[struct {
 		Name string `json:"name"`
 	}](), goflow.Form()).Handler(func(*goflow.Context, struct {

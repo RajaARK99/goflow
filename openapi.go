@@ -683,6 +683,10 @@ func (g *generator) success(op *operation, r success, id string) *ordered.Object
 	if r.empty {
 		return out
 	}
+	if op.reg.proc.stream {
+		out.Set("content", g.streamContent(op))
+		return out
+	}
 	media := new(ordered.Object)
 	switch {
 	case r.def.extOutput != nil:

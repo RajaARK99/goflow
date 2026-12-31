@@ -20,7 +20,7 @@ var CreateTaskSchema = z.For(func(t *CreateTask, r *z.Rules) {
 
 ## Contents
 
-[Install](#install) · [Quick start](#quick-start) · [Routes](#routes) · [Running](#running) · [Middleware](#middleware) · [Authentication](#authentication) · [Procedures](#procedures) · [Forms, files, and cookies](#forms-files-and-cookies) · [Schemas](#schemas) · [Errors](#errors) · [OpenAPI](#openapi) · [Testing](#testing) · [Options](#options) · [net/http and zog](#nethttp-and-zog) · [Performance](#performance) · [Limits](#limits) · [Examples](#examples) · [Development](#development)
+[Install](#install) · [Quick start](#quick-start) · [Routes](#routes) · [Running](#running) · [Middleware](#middleware) · [Authentication](#authentication) · [Procedures](#procedures) · [Forms, files, and cookies](#forms-files-and-cookies) · [Streams and WebSockets](#streams-and-websockets) · [Schemas](#schemas) · [Errors](#errors) · [OpenAPI](#openapi) · [Testing](#testing) · [Options](#options) · [net/http and zog](#nethttp-and-zog) · [Performance](#performance) · [Limits](#limits) · [Examples](#examples) · [Development](#development)
 
 ## Install
 
@@ -179,7 +179,7 @@ A `Context` is only valid until the handler returns. Pass `ctx.Context()` to dat
 
 1. It checks all routes and schemas. If there are mistakes, it returns them all and does not start.
 2. It serves requests. Clients that are slow to send a request, and idle connections, are cut off.
-3. On Ctrl+C or `SIGTERM` it stops accepting requests, gives running ones 10 seconds to finish, and returns nil.
+3. On Ctrl+C or `SIGTERM` it stops accepting requests, ends streams, gives running requests 10 seconds to finish, and returns nil.
 
 For HTTPS or your own time limits, call `Finalize`, which makes the same checks, and use any `http.Server`:
 
@@ -444,6 +444,62 @@ return ctx.SetCookie("sid", sessionID, goflow.CookieOptions{MaxAge: 24 * time.Ho
 ```go
 api.Static("/", os.DirFS("public"), goflow.StaticOptions{})
 ```
+
+## Streams and WebSockets
+
+A stream sends values while the handler runs, as server-sent events that browsers read with `EventSource`:
+
+```go
+Input(z.For[Watch]()).
+Events(z.For[Price]()).
+Stream(func(ctx *goflow.Context, in Watch, out *goflow.Stream[Price]) error {
+	for price := range subscribe(ctx.Context(), in.Symbol) {
+		if err := out.Send(price); err != nil {
+			return err
+		}
+	}
+	return nil
+})
+```
+
+- Every value is checked against the schema.
+- The context ends when the client disconnects or the server is asked to stop. A handler that waits for something has to watch it.
+- `goflow.JSONLines()` as an option of `Events` sends one JSON value per line instead, for clients that are not browsers.
+- `SendEvent` adds an ID and a name. To send one event to many clients, give the same `*goflow.Event` to all of their streams, and it is encoded once. `SendAll` sends several values together.
+- An error before the first value is an ordinary error response. Later, it becomes an event called `error`.
+- Clients that read too slowly are disconnected after 10 seconds.
+- With an `http.Server` of your own, call `server.RegisterOnShutdown(api.StopStreams)`. `Run` does it by itself.
+
+WebSockets also receive, and are a module of their own:
+
+```sh
+go get github.com/RajaARK99/goflow/adapters/websocket
+```
+
+```go
+var echo = ws.Handler(ws.Config{}, AddressSchema, AddressSchema,
+	func(ctx *goflow.Context, conn *ws.Conn[Address, Address]) error {
+		for {
+			message, err := conn.Receive()
+			if err != nil {
+				return err
+			}
+			if err := conn.Send(message); err != nil {
+				return err
+			}
+		}
+	})
+```
+
+```go
+api.GET("/echo", echo, goflow.Hidden())
+```
+
+- Messages that break the schema give a `*z.Error`. Handle it, or return it to close the connection.
+- Other websites cannot connect, unless `WithCORS` allows them to use credentials.
+- Browsers cannot send an `Authorization` header here. Use a cookie, or a token in the first message.
+
+[`examples/live`](examples/live) uses both.
 
 ## Schemas
 
@@ -824,7 +880,6 @@ On a laptop, checking and decoding 1 KB of JSON took about 1.5 times as long as 
 
 ## Limits
 
-- No streaming helpers or WebSockets. Handlers and middleware for `net/http` can fill these gaps.
 - It does not build with `GOEXPERIMENT=nojsonv2`.
 
 ## Examples
@@ -839,6 +894,7 @@ Start one with `go run ./<name>` in the directory [`examples`](examples).
 | [`messages`](examples/messages) | Custom messages and a rule about two fields |
 | [`advanced`](examples/advanced) | Dates, nullable fields, and recursive schemas |
 | [`interop`](examples/interop) | Existing `net/http` handlers and middleware |
+| [`live`](examples/live) | Messages to all browsers with server-sent events and a WebSocket |
 | [`docsui`](examples/docsui) | An API reference with Scalar or Swagger UI |
 | [`zogapp`](examples/zogapp) | A schema of zog |
 

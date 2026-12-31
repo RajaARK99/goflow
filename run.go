@@ -29,7 +29,7 @@ const (
 // If the router has mistakes, Run returns them and does not start to listen.
 //
 // On an interrupt (Ctrl+C) or SIGTERM it accepts no new requests, gives those
-// that are running 10 seconds to finish, and returns nil. A second signal
+// that are running 10 seconds to finish, ends streams, and returns nil. A second signal
 // stops the program at once.
 //
 // A client has 5 seconds to send the header of a request, and an idle
@@ -59,6 +59,7 @@ func (r *Router) serveUntil(ctx context.Context, ln net.Listener, grace time.Dur
 		IdleTimeout:       idleTimeout,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelError),
 	}
+	srv.RegisterOnShutdown(r.StopStreams)
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(ln) }()
 	log.Info("goflow: listening", "address", ln.Addr().String())
@@ -71,7 +72,7 @@ func (r *Router) serveUntil(ctx context.Context, ln net.Listener, grace time.Dur
 	log.Info("goflow: stopping")
 	limit, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
-	if err := srv.Shutdown(limit); err != nil {
+	if err := cmp.Or(srv.Shutdown(limit), r.waitForStreams(limit)); err != nil {
 		_ = srv.Close()
 		return fmt.Errorf("goflow: requests were still running after %v: %w", grace, err)
 	}

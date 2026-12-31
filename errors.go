@@ -226,10 +226,14 @@ type problem struct {
 	Errors  []z.Issue `json:"errors,omitempty"`
 }
 
+func problemOf(e *Error) problem {
+	return problem{http.StatusText(e.Status), e.Status, e.Message, e.Code, e.Details, e.Issues}
+}
+
 func (c *Context) writeProblem(e *Error) {
 	buf := getBuffer()
 	defer putBuffer(buf)
-	if err := encodeJSON(buf, problem{http.StatusText(e.Status), e.Status, e.Message, e.Code, e.Details, e.Issues}); err != nil {
+	if err := encodeJSON(buf, problemOf(e)); err != nil {
 		c.router.cfg.logger.ErrorContext(c.Context(), "goflow: error details cannot be encoded", "code", e.Code, "error", err)
 		c.writeProblem(internalError)
 		return
