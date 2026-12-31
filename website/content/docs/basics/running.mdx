@@ -1,0 +1,60 @@
+---
+title: Run and stop
+description: Run does everything for most programs. Finalize is for tests and for servers of your own.
+---
+
+```go
+func main() {
+	// Checks all routes and schemas, serves, and stops cleanly on Ctrl+C.
+	if err := newAPI().Run(":8080"); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+`Run` does three things:
+
+1. **It checks** all routes and schemas. If there are mistakes, it returns them all, each with its place in the code, and does not start.
+2. **It serves.** Clients that are slow to send a request, and idle connections, are cut off.
+3. **It stops cleanly** on Ctrl+C or `SIGTERM`: no new requests, 10 seconds for the running ones, and an end for all streams.
+
+After `Run` has returned without an error, no request is running. That is the moment to close your database.
+
+## Run or Finalize?
+
+| You have | Use |
+|---|---|
+| A normal program | `Run` |
+| A test | `Finalize` |
+| HTTPS in the program, or other time limits | `Finalize` and an `http.Server` |
+
+`Finalize` makes the same checks without starting a server:
+
+```go
+if err := api.Finalize(); err != nil {
+	return err
+}
+server := &http.Server{
+	Addr:              ":8443",
+	Handler:           api,
+	ReadHeaderTimeout: 5 * time.Second,
+	ReadTimeout:       15 * time.Second,
+	WriteTimeout:      30 * time.Second,
+}
+return server.ListenAndServeTLS("cert.pem", "key.pem")
+```
+
+If you use streams with your own server, add `server.RegisterOnShutdown(api.StopStreams)`.
+
+Routes cannot be added after `Run` or `Finalize`.
+
+## Time limits
+
+| What | Limit |
+|---|---|
+| Header of a request | 5 seconds |
+| Body of a request | 30 seconds, and more for large bodies that keep arriving. `WithBodyTimeout` changes it. |
+| Idle connection | 60 seconds |
+| Running requests when stopping | 10 seconds |
+
+There is no limit for a response, because it would also end long downloads. Give handlers a deadline with `middleware.Timeout`.

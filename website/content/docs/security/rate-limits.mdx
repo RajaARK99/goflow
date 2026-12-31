@@ -1,0 +1,52 @@
+---
+title: Rate limits
+description: Refuse clients that send too many requests.
+---
+
+`middleware.RateLimit` allows a number of requests in a time. More are answered with 429 and the header `Retry-After`.
+
+```go
+// Few attempts make it hard to guess passwords.
+api.POST("/login", login, goflow.With(
+	middleware.RateLimit(middleware.Limit{Requests: 5, Per: time.Minute}),
+))
+
+// Count by user instead of address. The user is known after Auth.
+private := api.Group("/private")
+private.Auth(users)
+private.Use(middleware.RateLimit(middleware.Limit{
+	Requests: 1000,
+	Per:      time.Hour,
+	Key:      func(ctx *goflow.Context) string { return users.Principal(ctx).ID },
+}))
+```
+
+Clients may send all their requests at once. After that, they are allowed at an even rate.
+
+## Who is one client?
+
+By default, that is the address of the connection. `Key` chooses something else, such as the user above. An empty key means no limit.
+
+<Callout type="warn" title="Behind a proxy">
+Behind a load balancer, all connections come from the same address, so all clients would share one limit. Name your proxies:
+</Callout>
+
+```go
+api.Use(middleware.RateLimit(middleware.Limit{
+	Requests:       100,
+	Per:            time.Minute,
+	TrustedProxies: []string{"10.0.0.0/8"}, // the addresses of your proxies
+}))
+```
+
+Then the address is taken from the header `X-Forwarded-For`, but only if the request came from one of these proxies. Everybody else could write anything into that header.
+
+## Several servers
+
+The count is kept in memory, so each server has its own. For a common limit, implement `middleware.Store`, which has one method, with a database such as Redis.
+
+| Setting | Meaning |
+|---|---|
+| `Store` | Where requests are counted |
+| `Refuse` | Answers with 503 if the store fails. By default, the request is allowed. |
+| `OnError` | Is told about failures of the store |

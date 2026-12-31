@@ -1,0 +1,119 @@
+---
+title: Errors
+description: What clients see, what is only logged, and how to translate errors of your application.
+---
+
+## Errors for clients
+
+Declare an error once, and return it:
+
+```go
+var ErrAccountNotFound = goflow.NewError(http.StatusNotFound, "account_not_found", "Account not found")
+```
+
+```go
+Handler(func(ctx *goflow.Context, in Account) (Account, error) {
+	account, err := store.Find(ctx.Context(), in.ID)
+	if errors.Is(err, errNoRows) {
+		return Account{}, ErrAccountNotFound.WithCause(err) // the cause is only logged
+	}
+	return account, err // any other error is a generic 500
+})
+```
+
+The client gets it in the format of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), as `application/problem+json`:
+
+```json
+{
+  "title": "Not Found",
+  "status": 404,
+  "detail": "Account not found",
+  "code": "account_not_found"
+}
+```
+
+Programs should look at `code`. It is stable, while texts may change.
+
+## Everything else is a 500
+
+Any other error becomes a generic answer. The real message goes to your log and never to the client:
+
+```json
+{
+  "title": "Internal Server Error",
+  "status": 500,
+  "detail": "An internal error occurred.",
+  "code": "internal"
+}
+```
+
+A panic is handled in the same way, with its stack in the log. The server goes on.
+
+## More information
+
+| Method | For |
+|---|---|
+| `WithCause(err)` | The log. The client does not see it. |
+| `WithDetails(v)` | The client, as `details` in the answer |
+
+```go
+var ErrOutOfStock = goflow.NewError(http.StatusConflict, "out_of_stock", "Not enough items in stock")
+
+type Stock struct {
+	Available int `json:"available"`
+}
+
+func reserve(wanted, available int) error {
+	if wanted > available {
+		return ErrOutOfStock.WithDetails(Stock{Available: available})
+	}
+	return nil
+}
+```
+
+```json
+{
+  "title": "Conflict",
+  "status": 409,
+  "detail": "Not enough items in stock",
+  "code": "out_of_stock",
+  "details": { "available": 3 }
+}
+```
+
+Both methods return a copy, so the declared error stays as it is. `errors.Is` compares the code and finds copies too.
+
+## Translate in one place
+
+Your database layer should not know about HTTP. An error mapper turns its errors into answers:
+
+```go
+func mapped() *goflow.Router {
+	return goflow.New(goflow.WithErrorMapper(func(err error) *goflow.Error {
+		switch {
+		case errors.Is(err, errNoRows):
+			return ErrNotFound
+		default:
+			return nil // the usual rules
+		}
+	}))
+}
+```
+
+## Count errors
+
+`WithErrorHook` sees every failed request, for example for metrics:
+
+```go
+func observed(count func(route, code string)) *goflow.Router {
+	return goflow.New(goflow.WithErrorHook(func(ctx *goflow.Context, ev goflow.ErrorEvent) {
+		count(ctx.RoutePattern(), ev.Public.Code)
+	}))
+}
+```
+
+The event also has the original error, the panic, and the stack. Never send these to a client.
+
+## Another format
+
+`WithErrorHandler` replaces the format of all error answers, for clients that expect one of their own.

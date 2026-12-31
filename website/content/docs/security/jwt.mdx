@@ -1,0 +1,70 @@
+---
+title: JSON Web Tokens
+description: For tokens of Auth0, Keycloak, Entra ID, and similar services, or your own.
+---
+
+```sh
+go get github.com/RajaARK99/goflow/adapters/jwt
+```
+
+The package is called `jwtauth`.
+
+## Tokens of a login service
+
+The service publishes its keys at an address. Goflow fetches them, and fetches them again when they change:
+
+```go
+var staff = jwtauth.Bearer("staff", jwtauth.Config{
+	JWKSURL:  "https://login.example.com/.well-known/jwks.json",
+	Issuer:   "https://login.example.com/",
+	Audience: "https://api.example.com",
+}, func(ctx context.Context, c jwtauth.Claims) (User, error) {
+	return User{ID: c.Subject}, nil
+})
+```
+
+| Setting | Meaning |
+|---|---|
+| `JWKSURL` | Where the service publishes its keys |
+| `Issuer` | Who made the token. It must match exactly, including a final slash. |
+| `Audience` | Who the token is for: your API |
+
+<Callout type="warn" title="Set the audience">
+Without this check, a token that a user gave to another service would work in yours too. If your service really has no audience, `AnyAudience: true` turns the check off.
+</Callout>
+
+## Your own tokens
+
+Use `Key` instead of `JWKSURL`, with a secret of at least 32 bytes. [`examples/auth`](/docs/examples/login) shows how to create a token too.
+
+The type of the key decides about the algorithm, so a token cannot choose a weaker one:
+
+| Key | Algorithms |
+|---|---|
+| `[]byte` | HS256, HS384, HS512 |
+| `*rsa.PublicKey` | RS and PS |
+| `*ecdsa.PublicKey` | ES |
+| `ed25519.PublicKey` | EdDSA |
+
+## Claims of your own
+
+`Claims` has `Subject`, `Issuer`, `Audience`, `ExpiresAt`, and `ID`. `Decode` reads the others:
+
+```go title="examples/auth/main.go"
+users := jwtauth.Bearer("bearerAuth", jwtauth.Config{Key: secret, Issuer: issuer, Audience: audience},
+	func(ctx context.Context, c jwtauth.Claims) (User, error) {
+		var own struct {
+			Role string `json:"role"`
+		}
+		if err := c.Decode(&own); err != nil {
+			return User{}, auth.ErrInvalid.WithCause(err)
+		}
+		return User{Name: c.Subject, Role: own.Role}, nil
+	})
+```
+
+## Good to know
+
+- A valid token is remembered for up to a minute, because checking a signature takes longer than a small request. `NoCache` turns it off.
+- A token cannot be taken back before it expires. Keep the time short, such as 15 minutes.
+- `Leeway` allows for clocks that differ, at most 5 minutes.

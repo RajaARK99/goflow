@@ -1,0 +1,87 @@
+---
+title: Schemas from structs
+description: z.For reads the fields from your struct. You only write the rules.
+---
+
+```go
+type Address struct {
+	City string `json:"city"`
+	Zip  string `json:"zip"`
+}
+
+type Item struct {
+	SKU   string `json:"sku"`
+	Count int    `json:"count"`
+}
+
+type CreateOrder struct {
+	Email    string            `json:"email"`
+	Status   Status            `json:"status"`
+	Address  Address           `json:"address"`
+	Items    []Item            `json:"items"`
+	Labels   map[string]string `json:"labels"`
+	Discount *float64          `json:"discount"`
+	Gift     bool              `json:"gift"`
+	ShipAt   time.Time         `json:"shipAt"`
+}
+```
+
+```go
+var AddressSchema = z.For(func(a *Address, r *z.Rules) {
+	r.String(&a.Zip).Regex(`^[0-9]{5}$`, "Enter a 5-digit zip code")
+})
+
+var ItemSchema = z.For(func(i *Item, r *z.Rules) {
+	r.String(&i.SKU).Nonempty()
+	r.Int(&i.Count).Min(1).Max(100)
+})
+
+var CreateOrderSchema = z.For(func(o *CreateOrder, r *z.Rules) {
+	r.Field(&o.Email, z.Email("Enter a valid email address"))
+	r.Field(&o.Status, z.Enum([]Status{"draft", "paid"}).Default("draft"))
+	r.Field(&o.Address, AddressSchema)
+	r.Field(&o.Items, z.Array(ItemSchema).Min(1, "Add at least one item"))
+	r.Number(&o.Discount).Min(0).Max(0.5).Nullable()
+	// Labels, Gift, and ShipAt need no line.
+})
+```
+
+The function gets the struct and a set of rules. `&o.Email` says which field a rule is for, so the compiler finds a misspelled field.
+
+## Two ways to write a rule
+
+- **`r.String`, `r.Int`, `r.Number`, and `r.Bool`** start the rules of a basic field.
+- **`r.Field`** gives a field any other schema: a format, a set of allowed values, a list, or another struct.
+
+If a struct has no rules at all, write `z.For[Address]()`.
+
+## Fields without a line
+
+The type says enough for these:
+
+| Go type | Accepts |
+|---|---|
+| `string`, `bool`, `float64` | text, `true` or `false`, a number |
+| integers | whole numbers in the range of the type, at most ±(2⁵³−1), which JavaScript can represent |
+| `time.Time` | a date and time with `Z` or an offset |
+| `[]string`, `map[string]int`, … | a list or an object of such values |
+| `any` | anything |
+
+A field that is a struct, or a list or map of structs, **always needs a line**. This way, its rules cannot be forgotten.
+
+## Mistakes are found at the start
+
+The compiler finds misspelled fields and rules of the wrong kind. Everything else is reported by `Run` or `Finalize`: a default that breaks its own rule, a pattern that is not valid, a field without a schema.
+
+## Without a struct
+
+`z.Object` builds the same kind of schema by hand:
+
+```go
+var AddressByHand = z.Object(
+	z.Field("city", z.String()),
+	z.Field("zip", z.String().Regex(`^[0-9]{5}$`, "Enter a 5-digit zip code")),
+)
+```
+
+Next: [rules in struct tags](/docs/validation/tags) and [all rules](/docs/validation/rules).

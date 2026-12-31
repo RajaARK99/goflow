@@ -1,0 +1,41 @@
+---
+title: Options
+description: Everything you can pass to goflow.New.
+---
+
+| Option | Purpose | Default |
+|---|---|---|
+| `WithOpenAPI(cfg)` | Generates the [OpenAPI document](/docs/openapi/document) | none |
+| `WithCORS(cfg)` | Allows [websites on other domains](/docs/security/browsers) | none |
+| `WithLogger(l)` | Sets the `*slog.Logger` | `slog.Default()` |
+| `WithMaxBodyBytes(n)` | Limits request bodies | 1 MiB |
+| `WithBodyTimeout(d)` | Limits the time for a body | 30 seconds |
+| `WithUploadMemory(n)` | Limits the memory for files of a request | 1 MiB |
+| `WithMessages(fn)` | [Translates](/docs/validation/custom-rules#other-languages) validation messages | English |
+| `WithErrorMapper(fn)` | [Turns errors](/docs/basics/errors#translate-in-one-place) of your application into answers | none |
+| `WithErrorHandler(fn)` | Replaces the format of error answers | RFC 9457 |
+| `WithErrorHook(fn)` | Sees every failed request | none |
+
+## OpenAPIConfig
+
+| Field | Purpose |
+|---|---|
+| `Path` | Where the document is served. Empty: nowhere. |
+| `Title`, `Version` | Required |
+| `Description`, `Servers` | Shown in the document |
+| `SpecVersion` | `"3.2"`, the default, or `"3.1"` |
+| `Strict` | What the document cannot express becomes an error |
+| `SecuritySchemes`, `Security` | Only documentation, for checks that happen elsewhere |
+
+## Methods of the router
+
+| Method | Purpose |
+|---|---|
+| `Run(addr)` | [Checks, serves, and stops](/docs/basics/running) |
+| `Finalize()` | Only checks |
+| `Routes()` | Lists all routes |
+| `OpenAPI()` | Returns the document |
+| `Diagnostics()` | Lists what the document cannot express |
+| `StopStreams()` | Ends all streams, for a server of your own |
+
+A router also has all methods of a [group](/docs/basics/routes#groups).

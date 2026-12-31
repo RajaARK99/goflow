@@ -23,7 +23,7 @@ module() { go vet ./... && go test ./... && go run "$staticcheck" ./...; }
 
 run format . formatted
 run vulnerabilities . go run "$govulncheck" ./...
-for dir in . adapters/* conformance examples benchmarks; do
+for dir in . adapters/* conformance examples examples/todo benchmarks; do
 	run "module-$(echo "$dir" | tr / -)" "$dir" module
 done
 wait

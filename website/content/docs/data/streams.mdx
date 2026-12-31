@@ -1,0 +1,86 @@
+---
+title: Live updates
+description: Send values while the handler runs, as server-sent events.
+---
+
+```go
+type Progress struct {
+	Percent int `json:"percent"`
+}
+
+func progress() *goflow.Endpoint {
+	return goflow.Procedure().
+		Summary("Follow a job").
+		Events(z.For[Progress]()).
+		Stream(func(ctx *goflow.Context, _ goflow.None, out *goflow.Stream[Progress]) error {
+			tick := time.NewTicker(100 * time.Millisecond)
+			defer tick.Stop()
+			for percent := 0; percent <= 100; percent += 50 {
+				if err := out.Send(Progress{percent}); err != nil {
+					return err
+				}
+				select {
+				case <-tick.C:
+				case <-ctx.Context().Done(): // the client left, or the server stops
+					return nil
+				}
+			}
+			return nil
+		})
+}
+```
+
+In a browser, no library is needed. It reconnects by itself:
+
+```js
+const events = new EventSource('/jobs/7/progress');
+events.onmessage = (event) => {
+  console.log(JSON.parse(event.data).percent);
+};
+```
+
+Every value is checked against the schema before it is sent.
+
+## The handler must watch the context
+
+The context ends when the client disconnects, or when the server is asked to stop. A handler that waits for something has to watch `ctx.Context().Done()`, as above. Otherwise it goes on for nobody.
+
+## Methods
+
+| Method | Purpose |
+|---|---|
+| `Send(v)` | Sends one value |
+| `SendAll(v...)` | Sends several together, which is faster |
+| `SendEvent(ev)` | Sends a value with an ID or a name |
+| `Open()` | Starts the answer now, if the first value may take a while |
+| `LastEventID()` | The last ID that a reconnecting browser has received |
+
+To send one event to many clients, make one `*goflow.Event` and give it to all of their streams. It is encoded only once. The [live messages](/docs/examples/live-messages) example does that.
+
+## Large exports
+
+`goflow.JSONLines()` sends one JSON value per line instead, for programs that are not browsers:
+
+```go
+func export(rows func(yield func(Row) bool)) *goflow.Endpoint {
+	return goflow.Procedure().
+		Summary("Export all users").
+		Events(z.For[Row](), goflow.JSONLines()).
+		Stream(func(ctx *goflow.Context, _ goflow.None, out *goflow.Stream[Row]) error {
+			for row := range rows {
+				if err := out.Send(row); err != nil {
+					return err // the client is gone
+				}
+			}
+			return nil
+		})
+}
+```
+
+## Good to know
+
+- An error before the first value is an ordinary error answer. Later, it becomes an event called `error`.
+- A client that reads too slowly is disconnected after 10 seconds.
+- In a test on a laptop, 10,000 clients received an event every second, each after a median of 25 ms.
+
+If the client has to send messages too, use [WebSockets](/docs/data/websockets).

@@ -36,9 +36,11 @@ goflow/                 package goflow
 ├── internal/           route (patterns and the tree), jsonx, ordered, regexsyntax
 │
 ├── adapters/           modules with dependencies: jwt, otel, websocket, zog
-├── examples/           a module of programs; readme has the code of the README
+├── examples/           a module of programs; readme and website have the code of the README and
+│                       the website, and todo is a module of its own
 ├── conformance/        a module that compares Goflow with independent validators
 ├── benchmarks/         a module; cmd has the programs, internal their code, results the numbers
+├── website/            the home page and the documentation, see its README
 ├── docs/               the specification and the design of features
 └── scripts/check.sh    all checks
 ```

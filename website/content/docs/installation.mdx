@@ -1,0 +1,49 @@
+---
+title: Installation
+description: Goflow needs Go 1.27 or later, and nothing else.
+---
+
+## Requirements
+
+Check your version of Go:
+
+```sh
+go version
+```
+
+If it is older than 1.27, install a [current version](https://go.dev/dl/). Goflow uses generic methods and the new JSON package, which older versions do not have.
+
+## Add it to a project
+
+```sh
+mkdir tasks && cd tasks
+go mod init example.com/tasks
+go get github.com/RajaARK99/goflow
+```
+
+## Optional modules
+
+These have dependencies, so they are separate. Install one when you need it.
+
+| Module | For |
+|---|---|
+| `github.com/RajaARK99/goflow/adapters/jwt` | [JSON Web Tokens](/docs/security/jwt) |
+| `github.com/RajaARK99/goflow/adapters/websocket` | [WebSockets](/docs/data/websockets) |
+| `github.com/RajaARK99/goflow/adapters/otel` | [Tracing and metrics](/docs/production/logging) |
+| `github.com/RajaARK99/goflow/adapters/zog` | [Schemas of zog](/docs/production/zog) |
+
+## Packages
+
+You will import two or three of these:
+
+| Package | Contents |
+|---|---|
+| `goflow` | Router, procedures, errors, and streams |
+| `goflow/z` | Schemas and rules. Also works without the framework. |
+| `goflow/auth` | Bearer tokens, API keys, cookies, and Basic |
+| `goflow/middleware` | Request IDs, compression, rate limits, and timeouts |
+
+## If it does not build
+
+- **`GOEXPERIMENT=nojsonv2`** turns off the JSON package that Goflow needs. Remove it from your environment.
+- **An editor that marks generic methods as errors** has an old `gopls`. Update it with `go install golang.org/x/tools/gopls@latest`.

@@ -1,0 +1,76 @@
+---
+title: Testing
+description: A router is an http.Handler, so tests need no network and no special tools.
+---
+
+```go title="main_test.go"
+func TestCreateTask(t *testing.T) {
+	api := newAPI()
+	if err := api.Finalize(); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/tasks", strings.NewReader(`{"title":"Write docs"}`))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	api.ServeHTTP(w, r)
+	if w.Code != http.StatusCreated {
+		t.Errorf("status %d: %s", w.Code, w.Body)
+	}
+}
+```
+
+Call `Finalize` instead of `Run`. It finds conflicting routes and schemas that do not fit their types. **A test that only calls `Finalize` is already worth having.**
+
+## Many cases
+
+A table is shorter than many tests. This one is from the example `users`:
+
+```go title="examples/users/main_test.go"
+func TestAPI(t *testing.T) {
+	api := newAPI(newMemoryStore(), slog.New(slog.DiscardHandler))
+	if err := api.Finalize(); err != nil {
+		t.Fatal(err) // conflicts, and schemas that do not fit their types
+	}
+	for _, tt := range []struct {
+		method, target, token, body string
+		status                      int
+		want                        string
+	}{
+		{"GET", "/health", "", "", 200, `{"status":"ok"}`},
+		{"POST", "/users", "", `{}`, 401, `"code":"unauthenticated"`},
+		{"POST", "/users", "t", `{"name":" Ada ","email":"ada@example.com"}`, 201, `{"id":1,"name":"Ada","email":"ada@example.com","role":"member"}`},
+		{"POST", "/users", "t", `{"name":"Ada","email":"x"}`, 422, `"message":"Enter a valid email address"`},
+		{"GET", "/users/1?expand=true", "t", "", 200, `"name":"Ada"`},
+		{"GET", "/users/2", "t", "", 404, `"code":"user_not_found"`},
+		{"GET", "/users/x", "t", "", 422, `"in":"path"`},
+		{"DELETE", "/users/1", "t", "", 204, ""},
+		{"GET", "/openapi.json", "", "", 200, `"openapi":"3.2.1"`},
+	} {
+		r := httptest.NewRequest(tt.method, tt.target, strings.NewReader(tt.body))
+		if tt.body != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		if tt.token != "" {
+			r.Header.Set("Authorization", "Bearer "+tt.token)
+		}
+		w := httptest.NewRecorder()
+		api.ServeHTTP(w, r)
+		if w.Code != tt.status || !strings.Contains(w.Body.String(), tt.want) {
+			t.Errorf("%s %s: %d %s, want %d %s", tt.method, tt.target, w.Code, w.Body, tt.status, tt.want)
+		}
+	}
+}
+```
+
+## Without a database
+
+Give your handlers an interface instead of a database. The test then uses a small type of its own. The [Todo API](/docs/examples/todo-api#tests) does that.
+
+## What to test
+
+| Test | Why |
+|---|---|
+| `Finalize` succeeds | Finds mistakes in routes and schemas |
+| A valid request | The usual case works |
+| A request without login, and one of another user | The most expensive mistakes are here |
+| Rules of your own | The built-in ones are tested by Goflow |

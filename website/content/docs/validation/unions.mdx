@@ -1,0 +1,66 @@
+---
+title: Values of several types
+description: A payment by card or from a bank account. In Go, that is an interface.
+---
+
+```go
+type Payment interface{ isPayment() }
+
+type Card struct {
+	Type   string `json:"type" z:"literal=card"`
+	Number string `json:"number"`
+}
+
+type Bank struct {
+	Type string `json:"type" z:"literal=bank"`
+	IBAN string `json:"iban"`
+}
+
+func (Card) isPayment() {}
+func (Bank) isPayment() {}
+```
+
+```go
+var PaymentSchema = z.DiscriminatedUnion[Payment]("type", []z.VariantDef{
+	z.Variant[Card](z.For[Card]()),
+	z.Variant[Bank](z.For[Bank]()),
+})
+```
+
+The field `type` decides which struct is used. The handler gets a `Payment` with the right type inside:
+
+```go
+switch p := p.(type) {
+case Card:
+	return "card " + p.Number
+case Bank:
+	return "bank account " + p.IBAN
+}
+```
+
+The field `type` belongs to the structs. In an output, you have to fill it in.
+
+## Without such a field
+
+`z.Union` tries the variants in order and takes the first one that fits. Prefer a discriminated union:
+
+- It is **much faster**. For a list of 10 small objects with 4 variants, it took 10 µs instead of 40 µs.
+- Its messages are better, because it knows which variant was meant.
+
+## Store a value in another type
+
+`z.Transform` checks a value and then turns it into something else. It is for input only:
+
+```go
+type Purchase struct {
+	Pay  Payment       `json:"pay"`
+	Wait time.Duration `json:"wait"`
+}
+
+var PurchaseSchema = z.For(func(p *Purchase, r *z.Rules) {
+	r.Field(&p.Pay, PaymentSchema)
+	r.Field(&p.Wait, z.Transform(z.String(), time.ParseDuration, "Enter a duration such as 1h30m"))
+})
+```
+
+`"1h30m"` becomes a `time.Duration`. If the function returns an error, the client gets your message.

@@ -1,0 +1,50 @@
+---
+title: Coming from Zod
+description: What is the same in Go, and what is different.
+---
+
+The rules, error codes, and messages are those of Zod 4. They are compared with the real Zod in 276 test cases.
+
+## Side by side
+
+```ts tab="Zod"
+const CreateTask = z.object({
+  title: z.string().trim().min(3, 'Title is too short').max(100),
+  priority: z.int().min(1).max(5).default(3),
+  note: z.string().max(500).optional(),
+});
+type CreateTask = z.infer<typeof CreateTask>;
+```
+
+```go tab="Goflow"
+type CreateTask struct {
+	Title    string  `json:"title"`
+	Priority int     `json:"priority"`
+	Note     *string `json:"note"` // a pointer: may be missing
+}
+
+var CreateTaskSchema = z.For(func(t *CreateTask, r *z.Rules) {
+	r.String(&t.Title).Trim().Min(3, "Title is too short").Max(100)
+	r.Int(&t.Priority).Min(1).Max(5).Default(3)
+	r.String(&t.Note).Max(500)
+})
+```
+
+## Differences
+
+| Zod | Goflow |
+|---|---|
+| `z.infer` makes the type from the schema | The other way round: `z.For` reads the Go struct |
+| `z.object` ignores unknown fields | They are refused, as with `z.strictObject`. Use `Strip` to ignore them. |
+| `.optional()` | A pointer or `z.Opt` in the struct |
+| `.transform()` | The function `z.Transform`, for input only |
+| `z.coerce` | Not needed: text from the path, query, and headers is converted |
+| `.pipe()` | Does not exist |
+| Asynchronous `refine` | Does not exist. Ask the database in the handler or in `Check`. |
+| `z.int().or(z.string())` | `z.Union` with a Go interface |
+
+## Small differences
+
+- A default must satisfy its own schema.
+- `z.URL()` requires a host for `http` and `https`, and no white space inside.
+- At most 100 problems are reported.

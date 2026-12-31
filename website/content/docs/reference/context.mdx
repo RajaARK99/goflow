@@ -1,0 +1,60 @@
+---
+title: Context
+description: All methods of *goflow.Context.
+---
+
+## Read
+
+| Method | Returns |
+|---|---|
+| `Param(name)` | A parameter of the path, or `""` |
+| `Query(name)` | The first value of a query parameter, or `""` |
+| `QueryValues()` | All query parameters |
+| `Header(name)` | The first value of a header, or `""` |
+| `Cookie(name)` | The value of a cookie, or `""` |
+| `Body()` | The whole body. It can be read again. |
+| `BindJSON(&v)` | Decodes the body into `v`, without checking rules |
+| `Parts()` | The parts of a [large upload](/docs/data/files#very-large-files), one after another |
+| `Request()` | The `*http.Request` |
+| `RoutePattern()` | The pattern that matched, such as `/users/:id` |
+
+## Write
+
+| Method | Sends |
+|---|---|
+| `JSON(status, v)` | JSON. Nothing is sent if `v` cannot be encoded. |
+| `Text(status, s)` | Plain text |
+| `Bytes(status, contentType, b)` | Anything else |
+| `NoContent()` | 204 without a body |
+| `SetHeader(name, value)`, `AddHeader(name, value)` | A header. Call it before the answer starts. |
+| `SetCookie(name, value, options)` | A cookie with safe attributes |
+| `ClearCookie(name, options)` | Asks the browser to forget a cookie |
+| `Writer()` | The `http.ResponseWriter` |
+
+## State
+
+| Method | Purpose |
+|---|---|
+| `Context()` | The `context.Context` of the request. Pass it to everything that takes long. |
+| `SetContext(ctx)` | Replaces it for the layers that run later |
+| `StreamContext()` | A context for connections that stay open. It also ends when the server stops. |
+| `Status()` | The status of the answer, or 0 before it starts |
+| `Committed()` | Whether the answer has started |
+
+## Checks
+
+| Method | Refuses |
+|---|---|
+| `CheckCrossOrigin()` | Requests that another website causes and that may change something |
+| `CheckOrigin()` | All requests from other websites, also `GET` |
+
+## CookieOptions
+
+| Field | Default |
+|---|---|
+| `MaxAge` | Until the browser closes |
+| `Path` | `/` |
+| `Domain` | This host only |
+| `Readable` | No: scripts cannot read the cookie |
+| `Insecure` | No: only over HTTPS |
+| `SameSite` | Lax |

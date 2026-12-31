@@ -1,0 +1,5 @@
+{
+  "title": "Security",
+  "defaultOpen": true,
+  "pages": ["authentication", "jwt", "sessions", "browsers", "rate-limits"]
+}

@@ -1,0 +1,110 @@
+---
+title: Authentication
+description: Check who sends a request, and give the handler the result with its type.
+---
+
+A scheme has one function of yours. It gets the token and returns a user:
+
+```go
+var users = auth.Bearer("bearerAuth", func(ctx context.Context, token string) (User, error) {
+	user, ok := verify(token)
+	if !ok {
+		return User{}, auth.ErrInvalid
+	}
+	return user, nil
+})
+```
+
+```go
+var profile = goflow.Procedure().
+	Auth(users). // checks the token and documents it
+	Handler(func(ctx *goflow.Context, _ goflow.None) (User, error) {
+		return users.Principal(ctx), nil
+	})
+```
+
+`users.Principal(ctx)` returns your own `User` type. The scheme also appears in the OpenAPI document.
+
+## Schemes
+
+| Scheme | Credentials |
+|---|---|
+| `auth.Bearer` | `Authorization: Bearer <token>` |
+| `auth.HeaderKey` | A key in a header such as `X-API-Key` |
+| `auth.Cookie` | A cookie, such as the ID of a [session](/docs/security/sessions) |
+| `auth.Basic` | Name and password |
+| `auth.AnyOf(a, b)` | Any of several schemes |
+
+For JSON Web Tokens, there is a [module](/docs/security/jwt) that checks them completely.
+
+## Protect a group
+
+```go
+private := api.Group("/private")
+private.Auth(users) // for every route of the group
+private.GET("/profile", profile)
+```
+
+If a group and a procedure both use `Auth`, both checks must pass.
+
+## Wrong credentials or a broken database?
+
+Return `auth.ErrInvalid` for wrong or expired credentials. The client gets a 401. Return any other error as it is: it becomes a 500, so a failing database does not look like a wrong password.
+
+| Request | Status | Code |
+|---|---|---|
+| Without credentials | 401 | `unauthenticated` |
+| With wrong ones | 401 | `invalid_credentials` |
+
+## Optional login
+
+`users.Optional()` also accepts requests without credentials. Wrong ones are still refused. In the handler, `Lookup` says whether somebody is there:
+
+```go title="examples/auth/main.go"
+hello := goflow.Procedure().
+	Auth(users.Optional()).
+	Output(z.For[Greeting]()).
+	Handler(func(ctx *goflow.Context, _ goflow.None) (Greeting, error) {
+		if user, ok := users.Lookup(ctx); ok {
+			return Greeting{"Hello, " + user.Name}, nil
+		}
+		return Greeting{"Hello, whoever you are"}, nil
+	})
+```
+
+## API keys
+
+`auth.Keys` checks a fixed set. Comparing takes the same time however much of a key is right, so nobody can guess it piece by piece:
+
+```go
+type Client struct{ Name string }
+
+var clients = auth.HeaderKey("apiKey", "X-API-Key", auth.Keys(map[string]Client{
+	os.Getenv("BILLING_API_KEY"): {Name: "billing"},
+	os.Getenv("REPORTS_API_KEY"): {Name: "reports"},
+}))
+```
+
+Keep keys out of the code. Read them from the environment, as here, or from a secret store.
+
+## Roles
+
+Goflow has no roles, because every application has its own. A few lines of middleware are enough:
+
+```go title="examples/auth/main.go"
+adminsOnly := func(next goflow.HandlerFunc) goflow.HandlerFunc {
+	return func(ctx *goflow.Context) error {
+		if users.Principal(ctx).Role != "admin" {
+			return ErrForbidden
+		}
+		return next(ctx)
+	}
+}
+
+admin := api.Group("/admin")
+admin.Auth(users)
+admin.Use(adminsOnly)
+admin.GET("/me", whoami)
+```
+
+For "may this user see this record?", use [`Check`](/docs/basics/responses#check-before-the-handler), which knows the input.

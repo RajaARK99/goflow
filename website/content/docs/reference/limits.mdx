@@ -1,0 +1,45 @@
+---
+title: Limits
+description: All limits, their defaults, and how to change them.
+---
+
+## Requests
+
+| Limit | Default | Change it with |
+|---|---|---|
+| Body | 1 MiB | `WithMaxBodyBytes`, `MaxBodyBytes` for a route |
+| Form with files | 32 MiB | the same |
+| Memory for files | 1 MiB | `WithUploadMemory` |
+| Text of a form | 1 MiB | |
+| Fields and files of a form | 100 | |
+| Nested JSON values | 128 | |
+
+## Times
+
+| Limit | Default | Change it with |
+|---|---|---|
+| Header of a request | 5 seconds | a server of your own |
+| Body of a request | 30 seconds | `WithBodyTimeout` |
+| Idle connection | 60 seconds | a server of your own |
+| Clean stop | 10 seconds | a server of your own |
+| Client that does not accept an event | 10 seconds | |
+| Sign of life in a quiet stream | every 15 seconds | |
+
+## Login and rate limits
+
+| Limit | Value |
+|---|---|
+| Length of a JSON Web Token | 8 KiB |
+| Secret for HS256 | at least 32 bytes |
+| RSA key | at least 2048 bits |
+| Clients that a rate limit remembers | 100,000 |
+
+## What Goflow does not have
+
+- Sessions, password storage, and a login server
+- HTML templates
+- A database layer
+- A generator for clients
+- An HTTP engine of its own: it uses `net/http`
+
+It does not build with `GOEXPERIMENT=nojsonv2`.

@@ -1,0 +1,5 @@
+{
+  "title": "The basics",
+  "defaultOpen": true,
+  "pages": ["routes", "handlers", "procedures", "responses", "errors", "middleware", "running"]
+}

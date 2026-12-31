@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: todo
+      POSTGRES_PASSWORD: todo
+      POSTGRES_DB: todo
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U todo"]
+      interval: 2s
+      retries: 15
+
+  api:
+    build: .
+    ports: ["8080:8080"]
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://todo:todo@db:5432/todo?sslmode=disable
+      JWT_SECRET: only-for-local-use-change-me-please
+      JWT_ISSUER: https://login.example.com
+      JWT_AUDIENCE: https://todo.example.com
+
+volumes:
+  db:

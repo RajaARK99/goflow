@@ -1,0 +1,94 @@
+---
+title: Messages and rules of your own
+description: Say it in your words, and check what the built-in rules cannot.
+---
+
+## Messages
+
+Constructors and rules take a message. `Error` also takes a function:
+
+```go
+type Signup struct {
+	Name     string `json:"name"`
+	Password string `json:"password"`
+	Confirm  string `json:"confirm"`
+}
+
+var SignupSchema = z.For(func(s *Signup, r *z.Rules) {
+	r.String(&s.Name, "Name must be text").Min(2, "Name is too short")
+	r.String(&s.Password).Min(8).Error(func(iss z.Issue) string {
+		return fmt.Sprintf("Use at least %v characters", iss.Minimum)
+	})
+}).Refine(func(s Signup) bool {
+	return s.Password == s.Confirm
+}, "Passwords do not match").Path("confirm")
+```
+
+For each problem, the first of these that gives a message wins: the rule, the schema, `WithMessages`, and the built-in English text.
+
+## A rule about one field
+
+```go
+r.String(&p.Slug).ToLowerCase().Refine(func(s string) bool {
+	return s != "new" // is a page of its own
+}, "This name is reserved")
+```
+
+## A rule about several fields
+
+`Refine` on the object gets the whole struct. In the signup above, it compares the two passwords. `Path("confirm")` says which field the message belongs to, so a form can show it in the right place.
+
+It runs when all fields have the right type.
+
+## Several problems at once
+
+`SuperRefine` can report as many as it finds:
+
+```go
+type Booking struct {
+	Room   string    `json:"room"`
+	Guests int       `json:"guests"`
+	From   time.Time `json:"from"`
+	To     time.Time `json:"to"`
+}
+
+var BookingSchema = z.For(func(b *Booking, r *z.Rules) {
+	r.String(&b.Room).Nonempty()
+	r.Int(&b.Guests).Min(1).Max(8)
+}).SuperRefine(func(b Booking, ctx *z.RefineCtx) {
+	if !b.To.After(b.From) {
+		ctx.AddIssue(z.Issue{Path: []any{"to"}, Message: "Must be after the arrival"})
+	}
+	if b.To.Sub(b.From) > maxNights*24*time.Hour {
+		ctx.AddIssue(z.Issue{Path: []any{"to"}, Message: "At most 30 nights"})
+	}
+})
+```
+
+<Callout>
+Rules are for the shape of the data. "Is this email already taken?" needs the database: ask it in the [handler or in `Check`](/docs/basics/responses#check-before-the-handler), and return an [error](/docs/basics/errors).
+</Callout>
+
+## Other languages
+
+`WithMessages` gives a text for each problem of a request. Return an empty text to keep the built-in one:
+
+```go
+func translated() *goflow.Router {
+	return goflow.New(goflow.WithMessages(func(ctx *goflow.Context, iss z.Issue) string {
+		if ctx.Header("Accept-Language") != "de" {
+			return "" // the built-in English text
+		}
+		switch iss.Code {
+		case z.InvalidType:
+			return "Dieses Feld fehlt oder hat den falschen Typ"
+		case z.TooSmall:
+			return fmt.Sprintf("Mindestens %v", iss.Minimum)
+		default:
+			return ""
+		}
+	}))
+}
+```
+
+A message that you wrote at a rule still wins.

@@ -1,0 +1,73 @@
+---
+title: The document
+description: Generated from the routes and schemas that serve the requests, so it cannot be out of date.
+---
+
+```go
+api := goflow.New(goflow.WithOpenAPI(goflow.OpenAPIConfig{
+	Path:    "/openapi.json",
+	Title:   "Users API",
+	Version: "1.0.0",
+}))
+```
+
+That is all. Without a `Path`, the document is not served, and only `api.OpenAPI()` returns it.
+
+<Callout type="warn">
+The document describes your whole API, and everybody who can reach the path can read it. If that is not what you want, leave `Path` out in production.
+</Callout>
+
+## Describe an operation
+
+```go
+signup := goflow.Procedure().
+	Summary("Create an account").
+	Tags("accounts").
+	OperationID("signup").
+	Input(SignupSchema.Meta(z.Meta{ID: "Signup"})). // an ID makes it a shared component
+	Handler(func(ctx *goflow.Context, in Signup) (goflow.None, error) {
+		return goflow.None{}, nil
+	})
+```
+
+| Method | In the document |
+|---|---|
+| `Summary`, `Description` | Short and long text |
+| `Tags` | Groups operations |
+| `OperationID` | A name for generated clients. The default comes from the path and changes with it, so set one if you generate clients. |
+| `Errors` | Errors that clients should expect |
+| `Deprecated` | Marks the operation as old |
+
+## Describe a schema
+
+`Describe("…")` adds a text. `Meta` also has a title, examples, and an ID. **A schema with an ID becomes a shared component**, which gives generated clients a proper type name.
+
+## Authentication
+
+A scheme that you add with `Auth` documents itself. `Security` only documents, for a check that happens elsewhere, such as in a gateway.
+
+## Version
+
+The default is OpenAPI 3.2. Some tools do not support it yet. `SpecVersion: "3.1"` writes the older version.
+
+## What cannot be expressed
+
+A rule of your own, such as one made with `Refine`, cannot be described in the document. `api.Diagnostics()` lists these places, and they are logged at the start. `Strict: true` makes them an error.
+
+## Write it to a file
+
+```go
+func writeOpenAPI(api *goflow.Router, path string) error {
+	if err := api.Finalize(); err != nil {
+		return err
+	}
+	for _, d := range api.Diagnostics() {
+		fmt.Fprintln(os.Stderr, d.Route, d.Message)
+	}
+	doc, err := api.OpenAPI()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, doc, 0o644)
+}
+```

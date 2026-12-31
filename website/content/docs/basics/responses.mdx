@@ -1,0 +1,74 @@
+---
+title: Responses
+description: Status codes, headers, several kinds of answers, and the check of the output.
+---
+
+## The output is checked
+
+With `Output(schema)`, the result of your handler is checked before anything is sent. If it breaks its own schema, the client gets a generic 500 and the log says what was wrong. A client never receives data that does not match the document.
+
+The check costs time: a request with 1 KB of input and output takes about 30 µs instead of 23 µs. Without `Output` there is no check, and `Output(schema, goflow.DocumentOnly())` only documents the result.
+
+## The status
+
+The default is 200, or 204 without an output. `Status` changes it:
+
+```go
+createTask := goflow.Procedure().
+	Summary("Create a task").
+	Input(CreateTaskSchema).
+	Output(z.For[Task]()).
+	Status(http.StatusCreated).
+```
+
+## Several kinds of answers
+
+A report may be ready, or still be in the making. `Responses` declares both. The handler returns `any`, and the type of the value decides:
+
+```go
+type Report struct {
+	Owner string `json:"owner"`
+	Text  string `json:"text"`
+	ETag  string `json:"etag"`
+}
+
+type Job struct {
+	Progress int `json:"progress"`
+}
+
+func getReport(owns func(User, int64) bool, load func(int64) (Report, int)) *goflow.Endpoint {
+	return goflow.Procedure().
+		Auth(users).
+		Input(z.For[GetReport]()).
+		Check(func(ctx *goflow.Context, in GetReport) error {
+			if !owns(users.Principal(ctx), in.ID) {
+				return ErrNotYours
+			}
+			return nil
+		}).
+		Responses(
+			goflow.On[Report](http.StatusOK, z.For[Report](), goflow.ToHeader("etag", "ETag")),
+			goflow.On[Job](http.StatusAccepted, z.For[Job]()), // not ready yet
+		).
+		Handler(func(ctx *goflow.Context, in GetReport) (any, error) {
+			report, progress := load(in.ID)
+			if progress < 100 {
+				return Job{progress}, nil
+			}
+			return report, nil
+		})
+}
+```
+
+- `goflow.On[goflow.None](204, nil)` is an answer without a body.
+- A value of a type that is not declared is an internal error.
+
+## Headers
+
+`goflow.ToHeader("etag", "ETag")` sends a field of the output as a header instead of in the body. It works with `Output` and with `On`, and the header is in the OpenAPI document.
+
+For a header that is not part of the output, use `ctx.SetHeader` in the handler.
+
+## Check before the handler
+
+`Check` runs when the input is valid, and before the handler. It is the place for questions such as "may this user see this report?", as in the example above. You can add several. The first error ends the request.

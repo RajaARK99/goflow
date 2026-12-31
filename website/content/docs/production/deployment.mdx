@@ -1,0 +1,58 @@
+---
+title: Deployment
+description: One program without dependencies. It runs in a container, or directly on a server.
+---
+
+## Container
+
+```dockerfile title="Dockerfile"
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /api ./cmd/api
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /api /api
+EXPOSE 8080
+ENTRYPOINT ["/api"]
+```
+
+The result has only your program in it, and does not run as root.
+
+## Health checks
+
+```go
+func health(api *goflow.Router, ping func(context.Context) error) {
+	// The process runs.
+	api.GET("/livez", func(ctx *goflow.Context) error {
+		return ctx.Text(http.StatusOK, "ok")
+	}, goflow.Hidden())
+
+	// It can also do its work.
+	api.GET("/readyz", func(ctx *goflow.Context) error {
+		if err := ping(ctx.Context()); err != nil {
+			return ErrNotReady.WithCause(err)
+		}
+		return ctx.Text(http.StatusOK, "ok")
+	}, goflow.Hidden())
+}
+```
+
+A load balancer asks `/readyz` whether to send requests. Kubernetes restarts the program if `/livez` fails, so that one must not depend on the database: a restart does not repair it.
+
+## Before you go live
+
+| Topic | What to do |
+|---|---|
+| **HTTPS** | Let a proxy or load balancer do it. |
+| **Proxy** | Set `TrustedProxies` in the [rate limit](/docs/security/rate-limits). |
+| **Secrets** | Read them from the environment or a secret store. |
+| **Deadline** | Add `middleware.Timeout`, and pass `ctx.Context()` to everything that takes long. |
+| **OpenAPI** | Decide whether everybody may read the [document](/docs/openapi/document). |
+| **Stopping** | Give the program more than 10 seconds before it is killed. The default of Kubernetes, 30 seconds, is fine. |
+
+## Where it runs
+
+Goflow needs a program that keeps running, such as a container or a server. Google Cloud Run, Fly.io, Railway, Render, and Kubernetes all work.

@@ -1,0 +1,26 @@
+---
+title: Static files
+description: Serve a website, or files from a directory, beside your API.
+---
+
+```go
+api.Static("/", os.DirFS("public"), goflow.StaticOptions{})
+```
+
+The files can come from a directory, or from an `embed.FS`, which puts them into your program.
+
+## An application that runs in the browser
+
+React, Vue, and similar applications do their own routing. A path such as `/settings` does not exist as a file, so the index page must be sent:
+
+```go
+api.Static("/", build, goflow.StaticOptions{Fallback: "index.html"})
+```
+
+Paths that look like a file, such as `/logo.png`, still get a 404 if they do not exist. Your API routes win over the files, whatever the order.
+
+## Good to know
+
+- Directories are not listed.
+- Files that start with a dot, such as `.env`, are not served.
+- `MaxAge` tells browsers how long they may use a file without asking again. Set it only if changed files get new names. It does not apply to HTML.

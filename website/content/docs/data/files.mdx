@@ -1,0 +1,79 @@
+---
+title: Uploads
+description: Forms and files as typed input, with rules for size and type.
+---
+
+```go
+type UploadAvatar struct {
+	UserID int64       `json:"userId"`
+	Title  string      `json:"title"`
+	Avatar goflow.File `json:"avatar"`
+}
+
+var uploadAvatar = goflow.Procedure().
+	Input(z.For(func(in *UploadAvatar, r *z.Rules) {
+		r.String(&in.Title).Max(100)
+		r.Field(&in.Avatar, z.File().Max(5<<20).Types("image/png", "image/jpeg"))
+	}), goflow.Multipart()).
+	Handler(func(ctx *goflow.Context, in UploadAvatar) (goflow.None, error) {
+		path := filepath.Join(avatars, strconv.FormatInt(in.UserID, 10)) // not from in.Avatar.Name
+		return goflow.None{}, in.Avatar.SaveTo(path)
+	})
+```
+
+```sh
+curl -X POST localhost:8080/users/7/avatar \
+  -F title="On holiday" \
+  -F avatar=@photo.png
+```
+
+`goflow.Multipart()` reads the body from a form that can contain files, and `goflow.Form()` from an ordinary HTML form. Everything else works as with JSON.
+
+| Type of the field | Accepts |
+|---|---|
+| `goflow.File` | One file |
+| `*goflow.File` | One that may be missing |
+| `[]goflow.File` | Several |
+
+## Safety
+
+- **The type is found from the first bytes** of the file, not from what the client claims. It cannot be more precise than those bytes: a Word document is an `application/zip`.
+- **Never build a path from `File.Name`.** The client chooses it. Use an ID of your own, as above.
+- Forms of other websites are refused, because browsers send them with the cookies of the user.
+
+## Work with a file
+
+`SaveTo(path)` stores it. `Open()` reads it, for example to send it to an object store. Both only work before the handler returns, because then the file is deleted.
+
+## Limits
+
+| What | Limit | Change it with |
+|---|---|---|
+| Whole request | 32 MiB | `goflow.MaxBodyBytes` |
+| Fields and files | 100 | |
+| Text of all fields | 1 MiB | |
+| Memory for files, the rest goes to disk | 1 MiB | `goflow.WithUploadMemory` |
+
+## Very large files
+
+For uploads that are too large to be kept, `ctx.Parts()` gives one part after another while it arrives:
+
+```go
+func uploadVideo(save func(ctx context.Context, name string, r io.Reader) error) goflow.HandlerFunc {
+	return func(ctx *goflow.Context) error {
+		for part, err := range ctx.Parts() {
+			if err != nil {
+				return err
+			}
+			if err := save(ctx.Context(), part.FormName(), part); err != nil {
+				return err
+			}
+		}
+		return ctx.NoContent()
+	}
+}
+
+api.POST("/videos", uploadVideo(save), goflow.MaxBodyBytes(maxVideoBytes))
+```
+
+Nothing is checked or stored here. The limit of the route still applies.

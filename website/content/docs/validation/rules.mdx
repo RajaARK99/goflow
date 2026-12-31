@@ -1,0 +1,148 @@
+---
+title: All rules
+description: Every schema and every rule, with what it accepts.
+---
+
+```go
+type Product struct {
+	SKU   string            `json:"sku"`
+	Name  string            `json:"name"`
+	Slug  string            `json:"slug"`
+	Price float64           `json:"price"`
+	Stock map[string]int    `json:"stock"`
+	Links map[string]string `json:"links"`
+}
+
+var ProductSchema = z.For(func(p *Product, r *z.Rules) {
+	r.String(&p.SKU).Regex(`^[A-Z]{3}-[0-9]{4}$`, "Use the form ABC-1234")
+	r.String(&p.Name).Trim().Min(2).Max(120)
+	r.String(&p.Slug).ToLowerCase().Refine(func(s string) bool {
+		return s != "new" // is a page of its own
+	}, "This name is reserved")
+	r.Number(&p.Price).Positive("Must cost something")
+	r.Field(&p.Stock, z.Record(z.String().Length(2), z.Int().Nonnegative()))
+	r.Field(&p.Links, z.Record(z.String(), z.URL()))
+})
+```
+
+Rules that can fail take a message of your own as their last argument.
+
+## Text
+
+| Rule | Accepts |
+|---|---|
+| `Min(n)`, `Max(n)`, `Length(n)` | At least, at most, or exactly n characters |
+| `Nonempty()` | At least one character |
+| `Regex(pattern)` | Text that matches the pattern |
+| `StartsWith(s)`, `EndsWith(s)`, `Includes(s)` | Text with this part |
+| `Trim()` | Removes white space around the text |
+| `ToLowerCase()`, `ToUpperCase()` | Changes the text |
+
+Rules run in the order in which you write them. `Trim().Min(1)` refuses a text of spaces, `Min(1).Trim()` does not.
+
+## Formats
+
+| Schema | Accepts |
+|---|---|
+| `z.Email()` | An email address |
+| `z.URL()` | An address such as `https://example.com` |
+| `z.UUID()` | A UUID |
+| `z.IPv4()`, `z.IPv6()` | An IP address |
+| `z.Base64()` | Data in Base64 |
+| `z.ISODate()`, `z.ISOTime()` | `2027-01-31` or `10:30:00` |
+| `z.ISODateTime()` | A date and time with `Z` |
+| `z.ISODateTimeOffset()` | A date and time with `Z` or an offset such as `+02:00` |
+
+They also have all rules of text.
+
+## Numbers
+
+`z.Int()`, `z.Int32()`, and `z.Int64()` accept whole numbers, and `z.Number()` any number.
+
+| Rule | Accepts |
+|---|---|
+| `Min(n)`, `Max(n)` | At least, or at most n |
+| `Gt(n)`, `Lt(n)` | More, or less than n |
+| `Positive()`, `Negative()` | More, or less than 0 |
+| `Nonnegative()`, `Nonpositive()` | 0 is allowed too |
+| `MultipleOf(n)` | Multiples of n |
+
+## Other values
+
+| Schema | Accepts |
+|---|---|
+| `z.Bool()` | `true` and `false` |
+| `z.Enum([]Role{"admin", "member"})` | One of these values |
+| `z.Literal("card")` | Exactly this value |
+| `z.Any()` | Anything |
+| `z.File()` | A [file](/docs/data/files), with `Min`, `Max`, and `Types` |
+
+## Lists and maps
+
+| Schema | Accepts |
+|---|---|
+| `z.Array(item)` | A list, with `Min`, `Max`, `Length`, and `Nonempty` |
+| `z.Record(key, value)` | An object with any names, for a Go `map` |
+| `z.Tuple(schemas)` | A list with a fixed length |
+
+```go
+type Point struct {
+	Name     string     `json:"name"`
+	Position [2]float64 `json:"position"`
+}
+
+var PointSchema = z.For(func(p *Point, r *z.Rules) {
+	r.Field(&p.Position, z.Tuple([]z.Schema{
+		z.Number().Min(-90).Max(90),   // latitude
+		z.Number().Min(-180).Max(180), // longitude
+	}))
+})
+```
+
+## Unknown fields
+
+| Method of an object | Unknown fields are |
+|---|---|
+| `Strict()`, the default | refused |
+| `Strip()` | ignored |
+| `Loose()` | kept, where the Go type is a map |
+
+## Make one schema from another
+
+`Pick`, `Omit`, `Partial`, and `Extend` return a changed copy:
+
+```go
+type ContactName struct {
+	Name string `json:"name"`
+}
+
+var ContactSchema = z.For(func(c *Contact, r *z.Rules) {
+	r.String(&c.Name).Trim().Min(2)
+	r.Field(&c.Email, z.Email())
+})
+
+var ContactNameSchema = ContactSchema.Pick("name") // for ContactName
+```
+
+The Go struct must fit the new schema, which is checked at the start.
+
+## Schemas that contain themselves
+
+A category can contain categories. `z.Lazy` makes that possible:
+
+```go title="examples/advanced/main.go"
+type Category struct {
+	Name     string     `json:"name"`
+	Children []Category `json:"children"`
+}
+
+// Lazy breaks the initialization cycle of a recursive schema.
+var CategorySchema *z.ObjectSchema
+
+func init() {
+	CategorySchema = z.Object(
+		z.Field("name", z.String().Min(1)),
+		z.Field("children", z.Array(z.Lazy(func() z.Schema { return CategorySchema })).Max(50)),
+	).Meta(z.Meta{ID: "Category"})
+}
+```

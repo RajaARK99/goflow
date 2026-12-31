@@ -1,0 +1,63 @@
+---
+title: Plain handlers
+description: For health checks, webhooks, and everything that is not typed JSON.
+---
+
+A plain handler gets a `*goflow.Context` and returns an error:
+
+```go
+api.GET("/hello/:name", func(ctx *goflow.Context) error {
+	return ctx.JSON(http.StatusOK, map[string]string{
+		"message": "Hello, " + ctx.Param("name"),
+	})
+})
+```
+
+Use one when you want to read and write by hand. For JSON with rules, a [procedure](/docs/basics/procedures) does more for you and appears in the OpenAPI document with its types.
+
+## Read and write
+
+| Read | Write |
+|---|---|
+| `ctx.Param("id")` | `ctx.JSON(200, v)` |
+| `ctx.Query("q")`, `ctx.QueryValues()` | `ctx.Text(200, "ok")` |
+| `ctx.Header("X-Id")` | `ctx.Bytes(200, "image/png", b)` |
+| `ctx.Cookie("sid")` | `ctx.SetCookie(…)`, `ctx.SetHeader("X-Id", "1")` |
+| `ctx.Body()`, `ctx.BindJSON(&v)` | `ctx.NoContent()` |
+| `ctx.Request()` | `ctx.Writer()` |
+
+`BindJSON` only decodes. It does not check any rules. [All methods](/docs/reference/context) are in the reference.
+
+## Example: a signed webhook
+
+Payment services sign the exact bytes of a request. A plain handler can read them:
+
+```go
+func webhook(secret []byte) goflow.HandlerFunc {
+	return func(ctx *goflow.Context) error {
+		body, err := ctx.Body() // the exact bytes that were signed
+		if err != nil {
+			return err
+		}
+		mac := hmac.New(sha256.New, secret)
+		mac.Write(body)
+		want := hex.EncodeToString(mac.Sum(nil))
+		if !hmac.Equal([]byte(want), []byte(ctx.Header("X-Signature"))) {
+			return ErrBadSignature
+		}
+		return ctx.NoContent()
+	}
+}
+```
+
+```go
+api.POST("/webhooks/payments", webhook(secret), goflow.MaxBodyBytes(maxWebhookBytes))
+```
+
+## The life of a Context
+
+<Callout type="warn">
+A `Context` is only valid until the handler returns. Do not keep it, and do not give it to a goroutine that lives longer.
+</Callout>
+
+Pass `ctx.Context()` to databases, HTTP clients, and goroutines. It ends when the client disconnects, so work that nobody waits for can stop.

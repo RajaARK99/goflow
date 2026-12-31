@@ -1,0 +1,39 @@
+---
+title: Rules in struct tags
+description: For simple rules, a tag beside the field is enough. Messages go into the same tag.
+---
+
+```go
+type NewAccount struct {
+	Name  string `json:"name" z:"trim, min=2 'Name is too short', max=100"`
+	Email string `json:"email" z:"email 'Enter a valid email address'"`
+	Role  string `json:"role" z:"enum=admin|member, default=member"`
+}
+
+var NewAccountSchema = z.For[NewAccount]()
+```
+
+A tag does the same as a line in the function, and is equally fast. The tags are read once, when the program starts.
+
+## How to write a tag
+
+| Rule | Example |
+|---|---|
+| Rules have the names of the methods, with a small first letter | `trim, min=2, max=100` |
+| A message follows in single quotes | `min=2 'Name is too short'` |
+| Formats, `enum`, and `literal` come first | `email 'Enter a valid email address'` |
+| `enum` separates its values with a bar | `enum=admin\|member` |
+| A message about the type stands alone, and first | `'Name must be text', min=2` |
+| A value with a comma or a quote needs single quotes | `regex='^[a-z]{2,3}$'` |
+
+## Tag or function?
+
+| Use a tag for | Use the function for |
+|---|---|
+| Simple rules of one field | Fields that are structs, or lists of them |
+| Short messages | Messages that are made by a function |
+| | Rules of your own with `Refine` |
+
+A field has its rules in one of the two places. If you use both for the same field, the program reports it at the start. So does an unknown rule such as `mn=2`.
+
+You can mix them in one struct: tags for the simple fields and the function for the others.

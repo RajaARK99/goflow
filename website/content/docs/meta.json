@@ -1,0 +1,19 @@
+{
+  "title": "Documentation",
+  "pages": [
+    "index",
+    "installation",
+    "quick-start",
+    "---Build---",
+    "basics",
+    "validation",
+    "security",
+    "data",
+    "openapi",
+    "---Ship---",
+    "production",
+    "examples",
+    "---Look up---",
+    "reference"
+  ]
+}

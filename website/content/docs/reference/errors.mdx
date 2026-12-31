@@ -1,0 +1,49 @@
+---
+title: Error codes
+description: All codes that Goflow sends by itself.
+---
+
+## Of a request
+
+| Status | Code | Reason |
+|---|---|---|
+| 400 | `malformed_json` | The body is not valid JSON |
+| 400 | `malformed_query` | The query cannot be read |
+| 400 | `malformed_form` | The form cannot be read |
+| 400 | `body_required` | The body is missing |
+| 400 | `body_read_failed` | The body could not be read |
+| 401 | `unauthenticated` | Credentials are missing |
+| 401 | `invalid_credentials` | Credentials are wrong or expired |
+| 403 | `cross_origin` | Another website caused the request |
+| 404 | `not_found` | No route matches |
+| 405 | `method_not_allowed` | The path exists, but not with this method |
+| 408 | `body_timeout` | The body arrived too slowly |
+| 413 | `body_too_large` | The body is over the limit |
+| 413 | `form_too_large` | The form has too many fields or too much text |
+| 415 | `unsupported_media_type` | The body is not JSON, or not a form where one is expected |
+| 422 | `validation_failed` | A rule is broken. The details are in `errors`. |
+| 429 | `rate_limited` | Too many requests |
+| 500 | `internal` | Any other error. The details are in your log. |
+| 503 | `timeout` | The time of `middleware.Timeout` is over |
+| 503 | `auth_unavailable` | The keys of the login service cannot be fetched |
+| 503 | `limiter_unavailable` | The store of the rate limit failed, and `Refuse` is set |
+
+## Of a value
+
+These are in the list `errors` of a `validation_failed`. Names and fields are those of Zod.
+
+| Code | Reason | More fields |
+|---|---|---|
+| `invalid_type` | Wrong type, or missing | `expected` |
+| `too_small`, `too_big` | Out of range | `origin`, `minimum` or `maximum`, `inclusive` |
+| `invalid_format` | Not an email, a UUID, and so on | `format`, `pattern` |
+| `invalid_value` | Not one of the allowed values | `values` |
+| `not_multiple_of` | Not a multiple | `divisor` |
+| `unrecognized_keys` | Unknown fields | `keys` |
+| `invalid_union` | No variant fits | `errors`, `discriminator` |
+| `invalid_key` | A name in a map breaks its rule | `issues` |
+| `custom` | A rule of your own | `params` |
+
+Every entry also has `path`, `message`, and `in`, which says where the value came from: `body`, `path`, `query`, `header`, or `cookie`.
+
+At most 100 problems are reported.
