@@ -1,0 +1,1040 @@
+goos: linux
+goarch: amd64
+pkg: github.com/RajaARK99/goflow/benchmarks
+cpu: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+BenchmarkFeature/none-8 	  730154	       835.5 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-same-site-8         	  535161	      1055 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-other-site-8        	  420944	      2082 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/request-id-8             	   87306	      6266 ns/op	     708 B/op	       9 allocs/op
+BenchmarkFeature/rate-limit-8             	  208833	      3530 ns/op	     592 B/op	       7 allocs/op
+BenchmarkFeature/timeout-8                	  148845	      4627 ns/op	    1172 B/op	      11 allocs/op
+BenchmarkFeature/bearer-8                 	  297812	      1838 ns/op	     644 B/op	       8 allocs/op
+BenchmarkFeature/none-10KB-8              	  612093	       871.5 ns/op	     581 B/op	       6 allocs/op
+BenchmarkFeature/compress-8               	   34219	     16056 ns/op	    1331 B/op	      15 allocs/op
+BenchmarkFeature/compress-10KB-8          	   15468	     39268 ns/op	    1371 B/op	      15 allocs/op
+BenchmarkUnion/one-type-8                 	   61125	     14080 ns/op	    1642 B/op	       6 allocs/op
+BenchmarkUnion/discriminated-4-8          	   25626	     20241 ns/op	    1484 B/op	      26 allocs/op
+BenchmarkUnion/plain-4-8                  	    6478	     86421 ns/op	   32536 B/op	     276 allocs/op
+BenchmarkStream/memory/one-by-one-8       	     298	   1906201 ns/op	  105739 B/op	    4020 allocs/op
+BenchmarkStream/connection/one-by-one-8   	      55	   9712925 ns/op
+BenchmarkStream/memory/together-8         	     829	    704016 ns/op	   49811 B/op	    2022 allocs/op
+BenchmarkStream/connection/together-8     	     668	    884048 ns/op
+BenchmarkStream/memory/shared-8           	    1972	    323175 ns/op	   57637 B/op	    2022 allocs/op
+BenchmarkStream/connection/shared-8       	     122	   4928416 ns/op
+BenchmarkUpload/100KB-8                   	    4218	    138085 ns/op	 741.57 MB/s	  275790 B/op	      63 allocs/op
+BenchmarkUpload/10240KB-8                 	      37	  15645634 ns/op	 670.20 MB/s	 4276755 B/op	      85 allocs/op
+BenchmarkInput/valid-100B/how=unmarshal-8 	  384036	      1630 ns/op	  78.53 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=by-hand-8   	  187933	      3132 ns/op	  40.87 MB/s	     866 B/op	       9 allocs/op
+BenchmarkInput/valid-100B/how=goflow-8    	  290961	      2024 ns/op	  63.26 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=goflow-for-8         	  306790	      1933 ns/op	  66.23 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-1KB/how=unmarshal-8           	   53296	     11186 ns/op	  92.17 MB/s	    1664 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=by-hand-8             	   36718	     16691 ns/op	  61.77 MB/s	    6309 B/op	      34 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-8              	   38503	     15314 ns/op	  67.32 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-for-8          	   39351	     15356 ns/op	  67.14 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-10KB/how=unmarshal-8          	    5630	    111807 ns/op	  91.83 MB/s	   27115 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=by-hand-8            	    3885	    152792 ns/op	  67.20 MB/s	   61192 B/op	     199 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-8             	    3885	    150412 ns/op	  68.26 MB/s	   27158 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-for-8         	    3895	    145688 ns/op	  70.47 MB/s	   27152 B/op	     185 allocs/op
+BenchmarkInput/valid-100KB/how=unmarshal-8         	     518	   1093983 ns/op	  93.61 MB/s	  273292 B/op	    1745 allocs/op
+BenchmarkInput/valid-100KB/how=by-hand-8           	     464	   1317137 ns/op	  77.75 MB/s	  541345 B/op	    1763 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-8            	     403	   1459354 ns/op	  70.18 MB/s	  380721 B/op	    1751 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-for-8        	     410	   1464319 ns/op	  69.94 MB/s	  380757 B/op	    1752 allocs/op
+BenchmarkInput/invalid-first-1KB/how=by-hand-8     	   40357	     15994 ns/op	    5229 B/op	      35 allocs/op
+BenchmarkInput/invalid-first-1KB/how=goflow-8      	   74642	      7599 ns/op	    1739 B/op	      12 allocs/op
+BenchmarkInput/unknown-100/how=by-hand-8           	   18150	     33143 ns/op	   13250 B/op	      43 allocs/op
+BenchmarkInput/unknown-100/how=goflow-8            	   23070	     26145 ns/op	   17935 B/op	     126 allocs/op
+BenchmarkOutput/1KB/how=checked-8                  	   51420	     11513 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=unchecked-8                	  109309	      5436 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=raw-handler-8              	  111606	      5406 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=checked-8                 	    6454	     91498 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=unchecked-8               	   13317	     45006 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=raw-handler-8             	   10000	     50204 ns/op	     357 B/op	       7 allocs/op
+BenchmarkRequest/100B/how=goflow-8                 	  113114	      5257 ns/op	    1399 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=goflow-input-8           	  132804	      4472 ns/op	    1399 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=by-hand-8                	  137062	      4558 ns/op	    1776 B/op	      16 allocs/op
+BenchmarkRequest/1KB/how=goflow-8                  	   20602	     28551 ns/op	    4095 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=goflow-input-8            	   26590	     22700 ns/op	    4096 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=by-hand-8                 	   25651	     23895 ns/op	   10084 B/op	      44 allocs/op
+BenchmarkRequest/10KB/how=goflow-8                 	    2299	    259068 ns/op	   38969 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=goflow-input-8           	    3088	    206741 ns/op	   39101 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=by-hand-8                	    2643	    221930 ns/op	   99343 B/op	     217 allocs/op
+BenchmarkRequest/100KB/how=goflow-8                	     231	   2565455 ns/op	  751893 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=goflow-input-8          	     289	   2080310 ns/op	  751980 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=by-hand-8               	     308	   1961752 ns/op	  985151 B/op	    1795 allocs/op
+BenchmarkParallel/1KB/how=goflow-8                 	   54403	     13872 ns/op	    4122 B/op	      34 allocs/op
+BenchmarkParallel/1KB/how=by-hand-8                	   30457	     19073 ns/op	   10178 B/op	      44 allocs/op
+BenchmarkRouting/static-1/router=goflow-8          	 3834361	       139.1 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-50/router=goflow-8         	 3588897	       151.4 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-500/router=goflow-8        	 3465853	       167.9 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-1/router=goflow-8           	 4176997	       143.8 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=goflow-8           	 1989626	       328.5 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/github/router=goflow-8            	 2251092	       259.9 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-1/router=bunrouter-8       	22280352	        25.52 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=bunrouter-8      	15556506	        38.48 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=bunrouter-8     	10852348	        55.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=bunrouter-8        	11579605	        54.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-5/router=bunrouter-8        	 2500184	       232.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/github/router=bunrouter-8         	 4029861	       145.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-1/router=chi-8             	 2231226	       275.5 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-50/router=chi-8            	 1880732	       328.4 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-500/router=chi-8           	 1610322	       372.0 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/param-1/router=chi-8              	 1000000	       591.1 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/param-5/router=chi-8              	  648560	       879.9 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/github/router=chi-8               	  786705	       704.5 ns/op	     625 B/op	       3 allocs/op
+BenchmarkRouting/static-1/router=servemux-8        	 2888443	       217.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=servemux-8       	 2812515	       204.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=servemux-8      	 2715189	       245.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=servemux-8         	 3010609	       200.9 ns/op	      16 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=servemux-8         	 1000000	       572.5 ns/op	     240 B/op	       4 allocs/op
+BenchmarkRouting/github/router=servemux-8          	 1610850	       365.0 ns/op	      42 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=goflow-8       	 5078690	       128.6 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=bunrouter-8    	19032442	        29.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-0/router=chi-8          	 1582664	       604.3 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-1/router=goflow-8       	 1828911	       312.5 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-1/router=bunrouter-8    	10569874	        57.69 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-1/router=chi-8          	 1070102	       568.9 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-5/router=goflow-8       	 2498070	       223.6 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-5/router=bunrouter-8    	 9736399	        76.58 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-5/router=chi-8          	  755337	       711.0 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-10/router=goflow-8      	 2644916	       223.4 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-10/router=bunrouter-8   	 6981654	        82.58 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-10/router=chi-8         	 1297933	       453.6 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/wrapped-1/router=goflow-8      	 1661682	       362.8 ns/op	     568 B/op	       5 allocs/op
+BenchmarkMiddleware/wrapped-5/router=goflow-8      	  404746	      1565 ns/op	    2264 B/op	      21 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/RajaARK99/goflow/benchmarks
+cpu: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+BenchmarkFeature/none-8 	 1213760	       492.2 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-same-site-8         	 1000000	       504.1 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-other-site-8        	 1000000	       546.0 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/request-id-8             	  477884	      1198 ns/op	     708 B/op	       9 allocs/op
+BenchmarkFeature/rate-limit-8             	  979131	       662.2 ns/op	     592 B/op	       7 allocs/op
+BenchmarkFeature/timeout-8                	  495580	      1152 ns/op	    1172 B/op	      11 allocs/op
+BenchmarkFeature/bearer-8                 	  937870	       664.9 ns/op	     644 B/op	       8 allocs/op
+BenchmarkFeature/none-10KB-8              	 1255298	       481.1 ns/op	     581 B/op	       6 allocs/op
+BenchmarkFeature/compress-8               	   54990	     10847 ns/op	    1419 B/op	      15 allocs/op
+BenchmarkFeature/compress-10KB-8          	   21417	     27493 ns/op	    1328 B/op	      15 allocs/op
+BenchmarkUnion/one-type-8                 	  102313	      5689 ns/op	    1642 B/op	       6 allocs/op
+BenchmarkUnion/discriminated-4-8          	   67742	      8702 ns/op	    1483 B/op	      26 allocs/op
+BenchmarkUnion/plain-4-8                  	   17091	     35440 ns/op	   32523 B/op	     276 allocs/op
+BenchmarkStream/memory/shared-8           	    2043	    262222 ns/op	   57634 B/op	    2022 allocs/op
+BenchmarkStream/connection/shared-8       	     134	   4495178 ns/op
+BenchmarkStream/memory/one-by-one-8       	     566	   1012934 ns/op	  105690 B/op	    4020 allocs/op
+BenchmarkStream/connection/one-by-one-8   	     100	   7581959 ns/op
+BenchmarkStream/memory/together-8         	     967	    583754 ns/op	   50061 B/op	    2022 allocs/op
+BenchmarkStream/connection/together-8     	     776	    788541 ns/op
+BenchmarkUpload/100KB-8                   	    5076	    128645 ns/op	 795.99 MB/s	  275706 B/op	      62 allocs/op
+BenchmarkUpload/10240KB-8                 	      38	  13816514 ns/op	 758.93 MB/s	 4276110 B/op	      83 allocs/op
+BenchmarkInput/valid-100B/how=unmarshal-8 	  428020	      1313 ns/op	  97.50 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=by-hand-8   	  210513	      2791 ns/op	  45.86 MB/s	     866 B/op	       9 allocs/op
+BenchmarkInput/valid-100B/how=goflow-8    	  310827	      1882 ns/op	  68.00 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=goflow-for-8         	  322886	      1850 ns/op	  69.19 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-1KB/how=unmarshal-8           	   56098	     10700 ns/op	  96.36 MB/s	    1664 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=by-hand-8             	   38541	     15315 ns/op	  67.32 MB/s	    6298 B/op	      34 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-8              	   39800	     14934 ns/op	  69.04 MB/s	    1665 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-for-8          	   40518	     14558 ns/op	  70.82 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-10KB/how=unmarshal-8          	    5611	    102896 ns/op	  99.78 MB/s	   27114 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=by-hand-8            	    4660	    135717 ns/op	  75.65 MB/s	   61148 B/op	     199 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-8             	    4069	    141034 ns/op	  72.80 MB/s	   27145 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-for-8         	    4077	    139986 ns/op	  73.34 MB/s	   27147 B/op	     185 allocs/op
+BenchmarkInput/valid-100KB/how=unmarshal-8         	     567	   1048002 ns/op	  97.72 MB/s	  273292 B/op	    1745 allocs/op
+BenchmarkInput/valid-100KB/how=by-hand-8           	     422	   1390366 ns/op	  73.66 MB/s	  542265 B/op	    1763 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-8            	     385	   1525892 ns/op	  67.12 MB/s	  380681 B/op	    1751 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-for-8        	     381	   1649905 ns/op	  62.07 MB/s	  380652 B/op	    1751 allocs/op
+BenchmarkInput/invalid-first-1KB/how=by-hand-8     	   35265	     16340 ns/op	    5228 B/op	      35 allocs/op
+BenchmarkInput/invalid-first-1KB/how=goflow-8      	   78586	      7193 ns/op	    1739 B/op	      12 allocs/op
+BenchmarkInput/unknown-100/how=goflow-8            	   23306	     27010 ns/op	   17935 B/op	     126 allocs/op
+BenchmarkInput/unknown-100/how=by-hand-8           	   17149	     34436 ns/op	   13249 B/op	      43 allocs/op
+BenchmarkOutput/1KB/how=unchecked-8                	  104158	      5622 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=checked-8                  	   52617	     11385 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=raw-handler-8              	  104301	      5737 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=checked-8                 	    6319	     93005 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=unchecked-8               	   13746	     43788 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=raw-handler-8             	   13459	     45376 ns/op	     357 B/op	       7 allocs/op
+BenchmarkRequest/100B/how=goflow-8                 	  110872	      7078 ns/op	    1399 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=goflow-input-8           	   82208	      7022 ns/op	    1400 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=by-hand-8                	  102388	      5586 ns/op	    1774 B/op	      16 allocs/op
+BenchmarkRequest/1KB/how=goflow-8                  	   17956	     32886 ns/op	    4096 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=goflow-input-8            	   21877	     27717 ns/op	    4096 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=by-hand-8                 	   22644	     25630 ns/op	   10089 B/op	      44 allocs/op
+BenchmarkRequest/10KB/how=goflow-8                 	    2226	    315913 ns/op	   38987 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=goflow-input-8           	    2842	    201892 ns/op	   39023 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=by-hand-8                	    3081	    195923 ns/op	   99159 B/op	     216 allocs/op
+BenchmarkRequest/100KB/how=goflow-8                	     213	   2698917 ns/op	  751840 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=goflow-input-8          	     254	   2234086 ns/op	  751823 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=by-hand-8               	     306	   1995155 ns/op	 1027478 B/op	    1797 allocs/op
+BenchmarkParallel/1KB/how=goflow-8                 	   47691	     14603 ns/op	    4124 B/op	      34 allocs/op
+BenchmarkParallel/1KB/how=by-hand-8                	   29811	     19518 ns/op	   10158 B/op	      44 allocs/op
+BenchmarkRouting/static-1/router=goflow-8          	 3699468	       147.4 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-50/router=goflow-8         	 3911113	       151.3 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-500/router=goflow-8        	 2932459	       181.9 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-1/router=goflow-8           	 4155973	       166.0 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=goflow-8           	 1787012	       319.3 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/github/router=goflow-8            	 2412612	       246.6 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-1/router=bunrouter-8       	20937130	        26.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=bunrouter-8      	14213055	        38.83 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=bunrouter-8     	11273430	        52.49 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=bunrouter-8        	12858302	        46.67 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-5/router=bunrouter-8        	 2864604	       210.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/github/router=bunrouter-8         	 3970311	       154.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-1/router=chi-8             	 2258751	       274.4 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-50/router=chi-8            	 1630646	       396.3 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-500/router=chi-8           	 1448726	       440.4 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/param-1/router=chi-8              	  930675	       633.7 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/param-5/router=chi-8              	  615800	      1281 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/github/router=chi-8               	  805496	       737.9 ns/op	     625 B/op	       3 allocs/op
+BenchmarkRouting/static-1/router=servemux-8        	 2653929	       220.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=servemux-8       	 3000914	       194.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=servemux-8      	 2809945	       215.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=servemux-8         	 3963702	       152.6 ns/op	      16 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=servemux-8         	 1253313	       582.9 ns/op	     240 B/op	       4 allocs/op
+BenchmarkRouting/github/router=servemux-8          	  783099	       711.4 ns/op	      42 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=goflow-8       	 2534070	       217.0 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=bunrouter-8    	15967640	        34.40 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-0/router=chi-8          	 1482804	       397.9 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-1/router=goflow-8       	 4509074	       130.7 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-1/router=bunrouter-8    	19820832	        28.65 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-1/router=chi-8          	 1968093	       325.1 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-5/router=goflow-8       	 4368982	       133.7 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-5/router=bunrouter-8    	14301805	        37.77 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-5/router=chi-8          	 1688779	       350.1 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-10/router=goflow-8      	 4549819	       132.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-10/router=bunrouter-8   	10106372	        57.36 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-10/router=chi-8         	 1202528	       488.0 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/wrapped-1/router=goflow-8      	 1546095	       399.3 ns/op	     568 B/op	       5 allocs/op
+BenchmarkMiddleware/wrapped-5/router=goflow-8      	  354733	      1962 ns/op	    2264 B/op	      21 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/RajaARK99/goflow/benchmarks
+cpu: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+BenchmarkFeature/none-8 	  864676	       584.4 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-same-site-8         	 1000000	       694.6 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-other-site-8        	  960771	      1173 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/request-id-8             	  220963	      2831 ns/op	     708 B/op	       9 allocs/op
+BenchmarkFeature/rate-limit-8             	  401856	      1457 ns/op	     592 B/op	       7 allocs/op
+BenchmarkFeature/timeout-8                	  426702	      1381 ns/op	    1172 B/op	      11 allocs/op
+BenchmarkFeature/bearer-8                 	  857641	       759.4 ns/op	     644 B/op	       8 allocs/op
+BenchmarkFeature/none-10KB-8              	 1000000	       922.0 ns/op	     581 B/op	       6 allocs/op
+BenchmarkFeature/compress-8               	   31322	     22857 ns/op	    1576 B/op	      15 allocs/op
+BenchmarkFeature/compress-10KB-8          	   11010	     50436 ns/op	    1213 B/op	      15 allocs/op
+BenchmarkUnion/one-type-8                 	   72301	      7196 ns/op	    1642 B/op	       6 allocs/op
+BenchmarkUnion/discriminated-4-8          	   60050	     11131 ns/op	    1483 B/op	      26 allocs/op
+BenchmarkUnion/plain-4-8                  	   13708	     42773 ns/op	   32529 B/op	     276 allocs/op
+BenchmarkStream/memory/one-by-one-8       	     543	   1182567 ns/op	  105701 B/op	    4020 allocs/op
+BenchmarkStream/connection/one-by-one-8   	      76	   7092999 ns/op
+BenchmarkStream/memory/together-8         	     723	   1025079 ns/op	   49844 B/op	    2022 allocs/op
+BenchmarkStream/connection/together-8     	     403	   1449118 ns/op
+BenchmarkStream/memory/shared-8           	    1257	    400138 ns/op	   57700 B/op	    2024 allocs/op
+BenchmarkStream/connection/shared-8       	      98	   6105241 ns/op
+BenchmarkUpload/100KB-8                   	    3382	    149286 ns/op	 685.93 MB/s	  275815 B/op	      63 allocs/op
+BenchmarkUpload/10240KB-8                 	      31	  17578522 ns/op	 596.51 MB/s	 4277553 B/op	      87 allocs/op
+BenchmarkInput/valid-100B/how=unmarshal-8 	  379074	      1595 ns/op	  80.23 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=by-hand-8   	  181934	      3617 ns/op	  35.39 MB/s	     865 B/op	       9 allocs/op
+BenchmarkInput/valid-100B/how=goflow-8    	  262183	      2312 ns/op	  55.37 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=goflow-for-8         	  269791	      2191 ns/op	  58.43 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-1KB/how=unmarshal-8           	   43201	     13730 ns/op	  75.09 MB/s	    1664 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=by-hand-8             	   21537	     29081 ns/op	  35.45 MB/s	    6335 B/op	      34 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-8              	   20781	     24532 ns/op	  42.03 MB/s	    1667 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-for-8          	   32860	     17229 ns/op	  59.84 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-10KB/how=unmarshal-8          	    4954	    111840 ns/op	  91.80 MB/s	   27114 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=by-hand-8            	    4435	    142098 ns/op	  72.25 MB/s	   61070 B/op	     199 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-8             	    3949	    148243 ns/op	  69.26 MB/s	   27146 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-for-8         	    4080	    147105 ns/op	  69.79 MB/s	   27144 B/op	     185 allocs/op
+BenchmarkInput/valid-100KB/how=unmarshal-8         	     570	   1076542 ns/op	  95.13 MB/s	  273293 B/op	    1745 allocs/op
+BenchmarkInput/valid-100KB/how=by-hand-8           	     171	   3409813 ns/op	  30.03 MB/s	  543515 B/op	    1764 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-8            	     211	   2859102 ns/op	  35.82 MB/s	  380727 B/op	    1751 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-for-8        	     140	   4393676 ns/op	  23.31 MB/s	  380706 B/op	    1751 allocs/op
+BenchmarkInput/invalid-first-1KB/how=by-hand-8     	   16210	     37787 ns/op	    5229 B/op	      35 allocs/op
+BenchmarkInput/invalid-first-1KB/how=goflow-8      	   39603	     14038 ns/op	    1739 B/op	      12 allocs/op
+BenchmarkInput/unknown-100/how=goflow-8            	   13688	     41189 ns/op	   17935 B/op	     126 allocs/op
+BenchmarkInput/unknown-100/how=by-hand-8           	   16321	     36337 ns/op	   13250 B/op	      43 allocs/op
+BenchmarkOutput/1KB/how=checked-8                  	   49964	     11448 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=unchecked-8                	  108578	      6416 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=raw-handler-8              	  105328	     12061 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=checked-8                 	    3602	    156747 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=unchecked-8               	    9153	     59937 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=raw-handler-8             	    9700	     56183 ns/op	     357 B/op	       7 allocs/op
+BenchmarkRequest/100B/how=goflow-8                 	  109094	      5387 ns/op	    1399 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=goflow-input-8           	  125599	      4744 ns/op	    1400 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=by-hand-8                	  125295	      5641 ns/op	    1775 B/op	      16 allocs/op
+BenchmarkRequest/1KB/how=goflow-8                  	   10269	     63963 ns/op	    4098 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=goflow-input-8            	   10000	     50422 ns/op	    4099 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=by-hand-8                 	   17370	     33116 ns/op	   10111 B/op	      44 allocs/op
+BenchmarkRequest/10KB/how=goflow-8                 	    1737	    424627 ns/op	   39155 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=goflow-input-8           	    2263	    236602 ns/op	   39042 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=by-hand-8                	    2745	    310926 ns/op	   99482 B/op	     217 allocs/op
+BenchmarkRequest/100KB/how=goflow-8                	      67	   8169853 ns/op	  751779 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=goflow-input-8          	     132	   4399894 ns/op	  751663 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=by-hand-8               	     157	   3780555 ns/op	 1036505 B/op	    1799 allocs/op
+BenchmarkParallel/1KB/how=by-hand-8                	   28082	     18721 ns/op	   10184 B/op	      44 allocs/op
+BenchmarkParallel/1KB/how=goflow-8                 	   37789	     22893 ns/op	    4126 B/op	      34 allocs/op
+BenchmarkRouting/static-1/router=goflow-8          	 3489414	       145.5 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-50/router=goflow-8         	 4208047	       136.7 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-500/router=goflow-8        	 3630013	       173.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-1/router=goflow-8           	 3831733	       149.1 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=goflow-8           	 2123958	       277.6 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/github/router=goflow-8            	 2524946	       237.1 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-1/router=bunrouter-8       	21467403	        24.41 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=bunrouter-8      	15939535	        37.07 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=bunrouter-8     	10892445	        54.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=bunrouter-8        	12460150	        48.42 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-5/router=bunrouter-8        	 2818350	       219.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/github/router=bunrouter-8         	 3995224	       146.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-1/router=chi-8             	 2191749	       283.9 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-50/router=chi-8            	 1856734	       325.8 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-500/router=chi-8           	 1590493	       378.1 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/param-1/router=chi-8              	  992682	       592.9 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/param-5/router=chi-8              	  647517	       981.0 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/github/router=chi-8               	  819686	       688.9 ns/op	     625 B/op	       3 allocs/op
+BenchmarkRouting/static-1/router=servemux-8        	 3029822	       191.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=servemux-8       	 2835835	       200.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=servemux-8      	 2821239	       214.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=servemux-8         	 4024275	       150.0 ns/op	      16 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=servemux-8         	 1255812	       480.6 ns/op	     240 B/op	       4 allocs/op
+BenchmarkRouting/github/router=servemux-8          	 1904282	       311.8 ns/op	      42 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=goflow-8       	 6191796	        97.70 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=bunrouter-8    	26111482	        20.98 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-0/router=chi-8          	 2346522	       262.9 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-1/router=goflow-8       	 5514861	       109.4 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-1/router=bunrouter-8    	22274217	        24.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-1/router=chi-8          	 2289044	       270.7 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-5/router=goflow-8       	 4997487	       118.1 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-5/router=bunrouter-8    	14918739	        36.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-5/router=chi-8          	 2014995	       307.4 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-10/router=goflow-8      	 4878267	       123.0 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-10/router=bunrouter-8   	10399582	        50.56 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-10/router=chi-8         	 1592265	       384.8 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/wrapped-1/router=goflow-8      	 1596740	       399.8 ns/op	     568 B/op	       5 allocs/op
+BenchmarkMiddleware/wrapped-5/router=goflow-8      	  326308	      1775 ns/op	    2264 B/op	      21 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/RajaARK99/goflow/benchmarks
+cpu: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+BenchmarkFeature/none-8 	 1209068	       492.8 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-same-site-8         	 1000000	       513.2 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-other-site-8        	 1000000	       548.3 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/request-id-8             	  452631	      1239 ns/op	     708 B/op	       9 allocs/op
+BenchmarkFeature/rate-limit-8             	  934381	       660.5 ns/op	     592 B/op	       7 allocs/op
+BenchmarkFeature/timeout-8                	  561549	      1087 ns/op	    1172 B/op	      11 allocs/op
+BenchmarkFeature/bearer-8                 	 1000000	       637.7 ns/op	     644 B/op	       8 allocs/op
+BenchmarkFeature/none-10KB-8              	 1227186	       501.3 ns/op	     581 B/op	       6 allocs/op
+BenchmarkFeature/compress-8               	   45705	     12675 ns/op	    1426 B/op	      15 allocs/op
+BenchmarkFeature/compress-10KB-8          	   19941	     29732 ns/op	    1377 B/op	      15 allocs/op
+BenchmarkUnion/one-type-8                 	   77637	      7077 ns/op	    1642 B/op	       6 allocs/op
+BenchmarkUnion/discriminated-4-8          	   55660	     10298 ns/op	    1484 B/op	      26 allocs/op
+BenchmarkUnion/plain-4-8                  	   10000	     53597 ns/op	   32537 B/op	     276 allocs/op
+BenchmarkStream/memory/one-by-one-8       	     463	   1210251 ns/op	  105714 B/op	    4020 allocs/op
+BenchmarkStream/connection/one-by-one-8   	      82	   7845958 ns/op
+BenchmarkStream/memory/together-8         	     830	    650966 ns/op	   49818 B/op	    2022 allocs/op
+BenchmarkStream/connection/together-8     	     616	    996378 ns/op
+BenchmarkStream/memory/shared-8           	    1900	    309751 ns/op	   57640 B/op	    2022 allocs/op
+BenchmarkStream/connection/shared-8       	     100	   5385790 ns/op
+BenchmarkUpload/100KB-8                   	    4166	    146047 ns/op	 701.15 MB/s	  275762 B/op	      63 allocs/op
+BenchmarkUpload/10240KB-8                 	      38	  14374296 ns/op	 729.48 MB/s	 4276770 B/op	      85 allocs/op
+BenchmarkInput/valid-100B/how=unmarshal-8 	  448138	      1303 ns/op	  98.24 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=by-hand-8   	  207667	      2739 ns/op	  46.74 MB/s	     863 B/op	       9 allocs/op
+BenchmarkInput/valid-100B/how=goflow-8    	  302766	      1896 ns/op	  67.51 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=goflow-for-8         	  321481	      1864 ns/op	  68.67 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-1KB/how=unmarshal-8           	   54897	     10819 ns/op	  95.30 MB/s	    1664 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=by-hand-8             	   38852	     15535 ns/op	  66.37 MB/s	    6302 B/op	      34 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-8              	   39448	     14943 ns/op	  68.99 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-for-8          	   40059	     15060 ns/op	  68.46 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-10KB/how=unmarshal-8          	    6074	    102373 ns/op	 100.29 MB/s	   27114 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=by-hand-8            	    4455	    137053 ns/op	  74.91 MB/s	   61008 B/op	     199 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-8             	    4329	    142063 ns/op	  72.27 MB/s	   27154 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-for-8         	    4402	    141717 ns/op	  72.45 MB/s	   27152 B/op	     185 allocs/op
+BenchmarkInput/valid-100KB/how=unmarshal-8         	     590	   1006398 ns/op	 101.76 MB/s	  273292 B/op	    1745 allocs/op
+BenchmarkInput/valid-100KB/how=by-hand-8           	     481	   1273808 ns/op	  80.40 MB/s	  541976 B/op	    1764 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-8            	     409	   1421130 ns/op	  72.06 MB/s	  381068 B/op	    1752 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-for-8        	     417	   1434983 ns/op	  71.37 MB/s	  380818 B/op	    1752 allocs/op
+BenchmarkInput/invalid-first-1KB/how=by-hand-8     	   41370	     14698 ns/op	    5228 B/op	      35 allocs/op
+BenchmarkInput/invalid-first-1KB/how=goflow-8      	   84411	      7001 ns/op	    1739 B/op	      12 allocs/op
+BenchmarkInput/unknown-100/how=goflow-8            	   24153	     25523 ns/op	   17935 B/op	     126 allocs/op
+BenchmarkInput/unknown-100/how=by-hand-8           	   18259	     32243 ns/op	   13248 B/op	      43 allocs/op
+BenchmarkOutput/1KB/how=checked-8                  	   53278	     11031 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=unchecked-8                	  116107	      5525 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=raw-handler-8              	  108394	      5411 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=unchecked-8               	   13418	     44493 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=checked-8                 	    6751	     89990 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=raw-handler-8             	   13539	     43970 ns/op	     357 B/op	       7 allocs/op
+BenchmarkRequest/100B/how=goflow-8                 	  113954	      4975 ns/op	    1399 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=goflow-input-8           	  144872	      4324 ns/op	    1400 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=by-hand-8                	  119523	      4925 ns/op	    1776 B/op	      16 allocs/op
+BenchmarkRequest/1KB/how=goflow-8                  	   19845	     29781 ns/op	    4097 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=goflow-input-8            	   26661	     22223 ns/op	    4096 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=by-hand-8                 	   26791	     22856 ns/op	   10095 B/op	      44 allocs/op
+BenchmarkRequest/10KB/how=goflow-8                 	    2406	    240116 ns/op	   38889 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=goflow-input-8           	    2991	    193633 ns/op	   39056 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=by-hand-8                	    3079	    197090 ns/op	   99424 B/op	     217 allocs/op
+BenchmarkRequest/100KB/how=goflow-8                	     248	   2440559 ns/op	  751293 B/op	    1783 allocs/op
+BenchmarkRequest/100KB/how=goflow-input-8          	     297	   2020772 ns/op	  751321 B/op	    1783 allocs/op
+BenchmarkRequest/100KB/how=by-hand-8               	     316	   1917149 ns/op	 1012217 B/op	    1796 allocs/op
+BenchmarkParallel/1KB/how=goflow-8                 	   62228	     14799 ns/op	    4122 B/op	      34 allocs/op
+BenchmarkParallel/1KB/how=by-hand-8                	   33447	     18831 ns/op	   10146 B/op	      44 allocs/op
+BenchmarkRouting/static-1/router=goflow-8          	 3674794	       142.6 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-50/router=goflow-8         	 4186104	       133.8 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-500/router=goflow-8        	 3789972	       154.4 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-1/router=goflow-8           	 4411483	       133.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=goflow-8           	 2156463	       273.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/github/router=goflow-8            	 2624143	       231.0 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-1/router=bunrouter-8       	22022469	        24.39 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=bunrouter-8      	15485560	        38.38 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=bunrouter-8     	11104298	        55.49 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=bunrouter-8        	12219496	        49.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-5/router=bunrouter-8        	 2897961	       208.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/github/router=bunrouter-8         	 4090905	       148.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-1/router=chi-8             	 2385807	       262.6 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-50/router=chi-8            	 1908991	       315.3 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-500/router=chi-8           	 1671588	       358.1 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/param-1/router=chi-8              	 1000000	       567.1 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/param-5/router=chi-8              	  704257	       855.1 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/github/router=chi-8               	  925447	       666.3 ns/op	     625 B/op	       3 allocs/op
+BenchmarkRouting/static-1/router=servemux-8        	 3053565	       192.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=servemux-8       	 3092781	       193.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=servemux-8      	 2742757	       217.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=servemux-8         	 3942714	       148.5 ns/op	      16 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=servemux-8         	 1256815	       477.8 ns/op	     240 B/op	       4 allocs/op
+BenchmarkRouting/github/router=servemux-8          	 1907802	       313.5 ns/op	      42 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=goflow-8       	 6579566	        98.19 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=bunrouter-8    	24730818	        21.82 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-0/router=chi-8          	 2457397	       255.4 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-1/router=goflow-8       	 5705600	       104.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-1/router=bunrouter-8    	22552404	        23.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-1/router=chi-8          	 2419474	       260.8 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-5/router=goflow-8       	 5252740	       112.9 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-5/router=bunrouter-8    	15068449	        36.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-5/router=chi-8          	 2029459	       300.1 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-10/router=goflow-8      	 5083281	       118.4 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-10/router=bunrouter-8   	11192535	        49.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-10/router=chi-8         	 1627524	       374.4 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/wrapped-1/router=goflow-8      	 1713026	       365.1 ns/op	     568 B/op	       5 allocs/op
+BenchmarkMiddleware/wrapped-5/router=goflow-8      	  382177	      1671 ns/op	    2264 B/op	      21 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/RajaARK99/goflow/benchmarks
+cpu: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+BenchmarkFeature/none-8 	 1220042	       490.6 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-same-site-8         	 1000000	       500.4 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-other-site-8        	 1000000	       549.9 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/request-id-8             	  447808	      1203 ns/op	     708 B/op	       9 allocs/op
+BenchmarkFeature/rate-limit-8             	 1000000	       660.7 ns/op	     592 B/op	       7 allocs/op
+BenchmarkFeature/timeout-8                	  550490	      1098 ns/op	    1172 B/op	      11 allocs/op
+BenchmarkFeature/bearer-8                 	  918967	       626.9 ns/op	     644 B/op	       8 allocs/op
+BenchmarkFeature/none-10KB-8              	 1279705	       468.9 ns/op	     581 B/op	       6 allocs/op
+BenchmarkFeature/compress-8               	   54406	     10561 ns/op	    1452 B/op	      15 allocs/op
+BenchmarkFeature/compress-10KB-8          	   21590	     27307 ns/op	    1251 B/op	      15 allocs/op
+BenchmarkUnion/one-type-8                 	  104343	      5750 ns/op	    1641 B/op	       6 allocs/op
+BenchmarkUnion/plain-4-8                  	   17026	     35714 ns/op	   32523 B/op	     276 allocs/op
+BenchmarkUnion/discriminated-4-8          	   48541	     11233 ns/op	    1482 B/op	      26 allocs/op
+BenchmarkStream/memory/one-by-one-8       	     567	    992610 ns/op	  105693 B/op	    4020 allocs/op
+BenchmarkStream/connection/one-by-one-8   	      91	   6501633 ns/op
+BenchmarkStream/memory/together-8         	    1039	    548466 ns/op	   49776 B/op	    2022 allocs/op
+BenchmarkStream/connection/together-8     	     787	    782534 ns/op
+BenchmarkStream/memory/shared-8           	    2122	    263538 ns/op	   57629 B/op	    2022 allocs/op
+BenchmarkStream/connection/shared-8       	     134	   4525699 ns/op
+BenchmarkUpload/100KB-8                   	    4600	    131123 ns/op	 780.95 MB/s	  275735 B/op	      62 allocs/op
+BenchmarkUpload/10240KB-8                 	      38	  13778049 ns/op	 761.05 MB/s	 4276899 B/op	      85 allocs/op
+BenchmarkInput/valid-100B/how=unmarshal-8 	  433041	      1314 ns/op	  97.43 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=by-hand-8   	  217285	      2705 ns/op	  47.32 MB/s	     866 B/op	       9 allocs/op
+BenchmarkInput/valid-100B/how=goflow-8    	  319885	      1870 ns/op	  68.44 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=goflow-for-8         	  328184	      1870 ns/op	  68.43 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-1KB/how=unmarshal-8           	   55977	     10717 ns/op	  96.20 MB/s	    1664 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=by-hand-8             	   38508	     15562 ns/op	  66.25 MB/s	    6299 B/op	      34 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-8              	   40509	     14738 ns/op	  69.96 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-for-8          	   40620	     14469 ns/op	  71.26 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-10KB/how=unmarshal-8          	    5926	    102524 ns/op	 100.14 MB/s	   27114 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=by-hand-8            	    4742	    132815 ns/op	  77.30 MB/s	   61059 B/op	     199 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-8             	    4255	    142448 ns/op	  72.08 MB/s	   27138 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-for-8         	    4390	    140789 ns/op	  72.92 MB/s	   27145 B/op	     185 allocs/op
+BenchmarkInput/valid-100KB/how=unmarshal-8         	     598	   1000275 ns/op	 102.38 MB/s	  273291 B/op	    1745 allocs/op
+BenchmarkInput/valid-100KB/how=by-hand-8           	     471	   1259998 ns/op	  81.28 MB/s	  541694 B/op	    1763 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-8            	     417	   1439041 ns/op	  71.17 MB/s	  381018 B/op	    1752 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-for-8        	     423	   1404293 ns/op	  72.93 MB/s	  380758 B/op	    1752 allocs/op
+BenchmarkInput/unknown-100/how=by-hand-8           	   19126	     31459 ns/op	   13250 B/op	      43 allocs/op
+BenchmarkInput/unknown-100/how=goflow-8            	   24090	     25247 ns/op	   17935 B/op	     126 allocs/op
+BenchmarkInput/invalid-first-1KB/how=by-hand-8     	   38988	     15144 ns/op	    5228 B/op	      35 allocs/op
+BenchmarkInput/invalid-first-1KB/how=goflow-8      	   86197	      6919 ns/op	    1739 B/op	      12 allocs/op
+BenchmarkOutput/1KB/how=checked-8                  	   54861	     11076 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=unchecked-8                	   93705	      5947 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=raw-handler-8              	  103186	      5508 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=checked-8                 	    6488	     89821 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=unchecked-8               	   14133	     42114 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=raw-handler-8             	   14122	     42565 ns/op	     357 B/op	       7 allocs/op
+BenchmarkRequest/100B/how=goflow-8                 	  119600	      4965 ns/op	    1400 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=goflow-input-8           	  144650	      4157 ns/op	    1399 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=by-hand-8                	  136653	      4392 ns/op	    1775 B/op	      16 allocs/op
+BenchmarkRequest/1KB/how=goflow-8                  	   21734	     27004 ns/op	    4095 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=goflow-input-8            	   27062	     21665 ns/op	    4095 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=by-hand-8                 	   27142	     22340 ns/op	   10089 B/op	      44 allocs/op
+BenchmarkRequest/10KB/how=goflow-8                 	    2438	    238471 ns/op	   38904 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=goflow-input-8           	    3002	    191500 ns/op	   39091 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=by-hand-8                	    3226	    195179 ns/op	   99124 B/op	     216 allocs/op
+BenchmarkRequest/100KB/how=goflow-8                	     244	   2668135 ns/op	  751776 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=goflow-input-8          	     276	   2129935 ns/op	  751830 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=by-hand-8               	     302	   1938005 ns/op	 1016399 B/op	    1796 allocs/op
+BenchmarkParallel/1KB/how=goflow-8                 	   63891	     12801 ns/op	    4120 B/op	      34 allocs/op
+BenchmarkParallel/1KB/how=by-hand-8                	   34723	     18132 ns/op	   10158 B/op	      44 allocs/op
+BenchmarkRouting/static-1/router=goflow-8          	 3737642	       140.0 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-50/router=goflow-8         	 4272247	       130.7 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-500/router=goflow-8        	 3842928	       155.9 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-1/router=goflow-8           	 4688289	       131.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=goflow-8           	 2181138	       270.7 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/github/router=goflow-8            	 2615326	       231.9 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-1/router=bunrouter-8       	22399864	        24.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=bunrouter-8      	15593736	        36.70 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=bunrouter-8     	11010952	        55.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=bunrouter-8        	12392948	        49.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-5/router=bunrouter-8        	 2678896	       228.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/github/router=bunrouter-8         	 4136094	       145.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-1/router=chi-8             	 2365195	       264.0 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-50/router=chi-8            	 1954585	       312.6 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-500/router=chi-8           	 1685365	       361.4 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/param-1/router=chi-8              	 1000000	       571.3 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/param-5/router=chi-8              	  671792	       855.0 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/github/router=chi-8               	  891109	       659.8 ns/op	     625 B/op	       3 allocs/op
+BenchmarkRouting/static-1/router=servemux-8        	 2993514	       190.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=servemux-8       	 3048256	       193.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=servemux-8      	 2675131	       219.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=servemux-8         	 4012390	       152.7 ns/op	      16 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=servemux-8         	 1271841	       476.1 ns/op	     240 B/op	       4 allocs/op
+BenchmarkRouting/github/router=servemux-8          	 1926998	       310.5 ns/op	      42 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=goflow-8       	 6651924	        97.55 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=bunrouter-8    	24659462	        21.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-0/router=chi-8          	 2428160	       258.5 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-1/router=goflow-8       	 5824132	       104.5 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-1/router=bunrouter-8    	22433701	        24.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-1/router=chi-8          	 2417149	       261.2 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-5/router=goflow-8       	 5393724	       112.8 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-5/router=bunrouter-8    	14978343	        36.01 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-5/router=chi-8          	 2048298	       297.3 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-10/router=goflow-8      	 4999628	       119.3 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-10/router=bunrouter-8   	11022934	        50.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-10/router=chi-8         	 1589564	       379.3 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/wrapped-1/router=goflow-8      	 1721768	       351.7 ns/op	     568 B/op	       5 allocs/op
+BenchmarkMiddleware/wrapped-5/router=goflow-8      	  411412	      1610 ns/op	    2264 B/op	      21 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/RajaARK99/goflow/benchmarks
+cpu: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+BenchmarkFeature/none-8 	 1228353	       484.9 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-same-site-8         	 1214568	       494.7 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-other-site-8        	 1000000	       553.3 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/request-id-8             	  465862	      1206 ns/op	     708 B/op	       9 allocs/op
+BenchmarkFeature/rate-limit-8             	  984034	       655.4 ns/op	     592 B/op	       7 allocs/op
+BenchmarkFeature/timeout-8                	  535251	      1088 ns/op	    1172 B/op	      11 allocs/op
+BenchmarkFeature/bearer-8                 	  979848	       627.9 ns/op	     644 B/op	       8 allocs/op
+BenchmarkFeature/none-10KB-8              	 1289826	       467.3 ns/op	     581 B/op	       6 allocs/op
+BenchmarkFeature/compress-8               	   54110	     10695 ns/op	    1423 B/op	      15 allocs/op
+BenchmarkFeature/compress-10KB-8          	   21988	     27028 ns/op	    1250 B/op	      15 allocs/op
+BenchmarkUnion/one-type-8                 	  104416	      5675 ns/op	    1642 B/op	       6 allocs/op
+BenchmarkUnion/discriminated-4-8          	   70065	      8619 ns/op	    1484 B/op	      26 allocs/op
+BenchmarkUnion/plain-4-8                  	   17262	     35072 ns/op	   32520 B/op	     276 allocs/op
+BenchmarkStream/memory/one-by-one-8       	     592	    988645 ns/op	  105696 B/op	    4020 allocs/op
+BenchmarkStream/connection/one-by-one-8   	      99	   6372039 ns/op
+BenchmarkStream/memory/together-8         	    1024	    551743 ns/op	   49783 B/op	    2022 allocs/op
+BenchmarkStream/connection/together-8     	     769	    774208 ns/op
+BenchmarkStream/memory/shared-8           	    2047	    266374 ns/op	   57634 B/op	    2022 allocs/op
+BenchmarkStream/connection/shared-8       	     132	   4587481 ns/op
+BenchmarkUpload/100KB-8                   	    4228	    127882 ns/op	 800.74 MB/s	  275704 B/op	      62 allocs/op
+BenchmarkUpload/10240KB-8                 	      38	  13820658 ns/op	 758.70 MB/s	 4276493 B/op	      84 allocs/op
+BenchmarkInput/valid-100B/how=unmarshal-8 	  445970	      1298 ns/op	  98.65 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=by-hand-8   	  222648	      2711 ns/op	  47.22 MB/s	     864 B/op	       9 allocs/op
+BenchmarkInput/valid-100B/how=goflow-8    	  307978	      1911 ns/op	  66.96 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=goflow-for-8         	  325168	      1846 ns/op	  69.34 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-1KB/how=unmarshal-8           	   54526	     10832 ns/op	  95.19 MB/s	    1664 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=by-hand-8             	   38956	     15481 ns/op	  66.60 MB/s	    6305 B/op	      34 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-8              	   39585	     14900 ns/op	  69.20 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-for-8          	   40224	     14751 ns/op	  69.89 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-10KB/how=unmarshal-8          	    6091	    102096 ns/op	 100.56 MB/s	   27113 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=by-hand-8            	    4672	    133955 ns/op	  76.65 MB/s	   61182 B/op	     199 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-8             	    3921	    142526 ns/op	  72.04 MB/s	   27149 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-for-8         	    4290	    140839 ns/op	  72.90 MB/s	   27144 B/op	     185 allocs/op
+BenchmarkInput/valid-100KB/how=unmarshal-8         	     598	    988902 ns/op	 103.56 MB/s	  273292 B/op	    1745 allocs/op
+BenchmarkInput/valid-100KB/how=by-hand-8           	     476	   1278238 ns/op	  80.12 MB/s	  542097 B/op	    1764 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-8            	     414	   1418969 ns/op	  72.17 MB/s	  380650 B/op	    1751 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-for-8        	     426	   1416999 ns/op	  72.27 MB/s	  380660 B/op	    1751 allocs/op
+BenchmarkInput/invalid-first-1KB/how=by-hand-8     	   40129	     14761 ns/op	    5228 B/op	      35 allocs/op
+BenchmarkInput/invalid-first-1KB/how=goflow-8      	   84364	      6947 ns/op	    1739 B/op	      12 allocs/op
+BenchmarkInput/unknown-100/how=by-hand-8           	   19495	     31065 ns/op	   13249 B/op	      43 allocs/op
+BenchmarkInput/unknown-100/how=goflow-8            	   23499	     25552 ns/op	   17935 B/op	     126 allocs/op
+BenchmarkOutput/1KB/how=unchecked-8                	  103368	      6245 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=checked-8                  	   50352	     11569 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=raw-handler-8              	   98923	      5766 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=checked-8                 	    6211	     91681 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=unchecked-8               	   13567	     44153 ns/op	     360 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=raw-handler-8             	   13628	     44242 ns/op	     357 B/op	       7 allocs/op
+BenchmarkRequest/100B/how=goflow-8                 	  118564	      4920 ns/op	    1400 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=goflow-input-8           	  139580	      4283 ns/op	    1399 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=by-hand-8                	  132952	      4437 ns/op	    1776 B/op	      16 allocs/op
+BenchmarkRequest/1KB/how=goflow-8                  	   21411	     27428 ns/op	    4096 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=goflow-input-8            	   27903	     21696 ns/op	    4094 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=by-hand-8                 	   26428	     22748 ns/op	   10092 B/op	      44 allocs/op
+BenchmarkRequest/10KB/how=goflow-8                 	    2433	    247494 ns/op	   38977 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=goflow-input-8           	    2997	    196804 ns/op	   39048 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=by-hand-8                	    3075	    197313 ns/op	   99436 B/op	     217 allocs/op
+BenchmarkRequest/100KB/how=goflow-8                	     212	   2722310 ns/op	  751846 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=goflow-input-8          	     289	   2077603 ns/op	  751960 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=by-hand-8               	     315	   1885343 ns/op	  996090 B/op	    1795 allocs/op
+BenchmarkParallel/1KB/how=goflow-8                 	   64320	     12996 ns/op	    4122 B/op	      34 allocs/op
+BenchmarkParallel/1KB/how=by-hand-8                	   34669	     18741 ns/op	   10199 B/op	      44 allocs/op
+BenchmarkRouting/static-1/router=goflow-8          	 3928029	       134.8 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-50/router=goflow-8         	 4401554	       131.5 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-500/router=goflow-8        	 3800499	       153.3 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-1/router=goflow-8           	 4516665	       131.7 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=goflow-8           	 2169211	       273.6 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/github/router=goflow-8            	 2606540	       230.1 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-1/router=bunrouter-8       	22464828	        24.78 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=bunrouter-8      	15393528	        39.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=bunrouter-8     	10837896	        54.71 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=bunrouter-8        	12284352	        49.65 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-5/router=bunrouter-8        	 2786149	       216.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/github/router=bunrouter-8         	 3691371	       157.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-1/router=chi-8             	 2305400	       265.4 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-50/router=chi-8            	 1944129	       310.7 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-500/router=chi-8           	 1659505	       362.1 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/param-1/router=chi-8              	 1000000	       569.0 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/param-5/router=chi-8              	  668912	       850.3 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/github/router=chi-8               	  869510	       672.5 ns/op	     625 B/op	       3 allocs/op
+BenchmarkRouting/static-1/router=servemux-8        	 3042120	       188.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=servemux-8       	 3053919	       197.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=servemux-8      	 2825919	       214.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=servemux-8         	 3948116	       151.1 ns/op	      16 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=servemux-8         	 1260469	       477.3 ns/op	     240 B/op	       4 allocs/op
+BenchmarkRouting/github/router=servemux-8          	 1900455	       312.1 ns/op	      42 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=goflow-8       	 6578292	        98.37 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=bunrouter-8    	27182208	        21.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-0/router=chi-8          	 2452782	       256.5 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-1/router=goflow-8       	 5546706	       106.8 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-1/router=bunrouter-8    	22051029	        23.96 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-1/router=chi-8          	 2229472	       281.7 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-5/router=goflow-8       	 5084034	       116.7 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-5/router=bunrouter-8    	14998531	        36.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-5/router=chi-8          	 2120484	       288.2 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-10/router=goflow-8      	 5277283	       118.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-10/router=bunrouter-8   	11215766	        49.07 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-10/router=chi-8         	 1652206	       367.9 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/wrapped-1/router=goflow-8      	 1741459	       351.9 ns/op	     568 B/op	       5 allocs/op
+BenchmarkMiddleware/wrapped-5/router=goflow-8      	  380391	      1546 ns/op	    2264 B/op	      21 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/RajaARK99/goflow/benchmarks
+cpu: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+BenchmarkFeature/none-8 	 1244670	       479.6 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-same-site-8         	 1000000	       508.6 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-other-site-8        	  922315	       559.8 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/request-id-8             	  457725	      1213 ns/op	     708 B/op	       9 allocs/op
+BenchmarkFeature/rate-limit-8             	  954025	       649.6 ns/op	     592 B/op	       7 allocs/op
+BenchmarkFeature/timeout-8                	  550227	      1094 ns/op	    1172 B/op	      11 allocs/op
+BenchmarkFeature/bearer-8                 	  830222	       633.4 ns/op	     644 B/op	       8 allocs/op
+BenchmarkFeature/none-10KB-8              	 1290201	       465.2 ns/op	     581 B/op	       6 allocs/op
+BenchmarkFeature/compress-8               	   55123	     10612 ns/op	    1434 B/op	      15 allocs/op
+BenchmarkFeature/compress-10KB-8          	   21228	     27707 ns/op	    1367 B/op	      15 allocs/op
+BenchmarkUnion/one-type-8                 	  101551	      5810 ns/op	    1642 B/op	       6 allocs/op
+BenchmarkUnion/discriminated-4-8          	   67587	      9660 ns/op	    1483 B/op	      26 allocs/op
+BenchmarkUnion/plain-4-8                  	   14691	     40119 ns/op	   32531 B/op	     276 allocs/op
+BenchmarkStream/memory/one-by-one-8       	     550	   1017509 ns/op	  105708 B/op	    4020 allocs/op
+BenchmarkStream/connection/one-by-one-8   	      90	   6407015 ns/op
+BenchmarkStream/memory/together-8         	    1041	    550216 ns/op	   49775 B/op	    2022 allocs/op
+BenchmarkStream/connection/together-8     	     784	    790528 ns/op
+BenchmarkStream/memory/shared-8           	    2122	    261251 ns/op	   57628 B/op	    2022 allocs/op
+BenchmarkStream/connection/shared-8       	     132	   4571096 ns/op
+BenchmarkUpload/100KB-8                   	    4783	    130774 ns/op	 783.03 MB/s	  275782 B/op	      63 allocs/op
+BenchmarkUpload/10240KB-8                 	      36	  14029690 ns/op	 747.40 MB/s	 4276303 B/op	      83 allocs/op
+BenchmarkInput/valid-100B/how=unmarshal-8 	  447804	      1309 ns/op	  97.79 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=by-hand-8   	  214351	      2755 ns/op	  46.46 MB/s	     865 B/op	       9 allocs/op
+BenchmarkInput/valid-100B/how=goflow-8    	  310288	      1880 ns/op	  68.07 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=goflow-for-8         	  328005	      1860 ns/op	  68.83 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-1KB/how=unmarshal-8           	   56275	     11903 ns/op	  86.62 MB/s	    1664 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=by-hand-8             	   36250	     16191 ns/op	  63.68 MB/s	    6303 B/op	      34 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-8              	   39730	     14801 ns/op	  69.66 MB/s	    1667 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-for-8          	   41115	     14598 ns/op	  70.63 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-10KB/how=unmarshal-8          	    5976	    101956 ns/op	 100.70 MB/s	   27114 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=by-hand-8            	    4676	    130279 ns/op	  78.81 MB/s	   61105 B/op	     199 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-8             	    4282	    142557 ns/op	  72.02 MB/s	   27153 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-for-8         	    3996	    143604 ns/op	  71.50 MB/s	   27148 B/op	     185 allocs/op
+BenchmarkInput/valid-100KB/how=unmarshal-8         	     615	    975333 ns/op	 105.00 MB/s	  273291 B/op	    1745 allocs/op
+BenchmarkInput/valid-100KB/how=by-hand-8           	     482	   1233788 ns/op	  83.01 MB/s	  542037 B/op	    1764 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-8            	     423	   1410621 ns/op	  72.60 MB/s	  380824 B/op	    1752 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-for-8        	     432	   1374341 ns/op	  74.52 MB/s	  380703 B/op	    1751 allocs/op
+BenchmarkInput/invalid-first-1KB/how=goflow-8      	   88507	      6744 ns/op	    1739 B/op	      12 allocs/op
+BenchmarkInput/invalid-first-1KB/how=by-hand-8     	   41742	     14473 ns/op	    5228 B/op	      35 allocs/op
+BenchmarkInput/unknown-100/how=by-hand-8           	   19230	     31370 ns/op	   13249 B/op	      43 allocs/op
+BenchmarkInput/unknown-100/how=goflow-8            	   23715	     25309 ns/op	   17935 B/op	     126 allocs/op
+BenchmarkOutput/1KB/how=checked-8                  	   44664	     12466 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=unchecked-8                	  103868	      6031 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=raw-handler-8              	   99066	      5592 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=checked-8                 	    6520	     90107 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=unchecked-8               	   13624	     43813 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=raw-handler-8             	   13554	     44151 ns/op	     357 B/op	       7 allocs/op
+BenchmarkRequest/100B/how=goflow-8                 	  121150	      4898 ns/op	    1399 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=goflow-input-8           	  142495	      4251 ns/op	    1399 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=by-hand-8                	  139311	      4403 ns/op	    1778 B/op	      16 allocs/op
+BenchmarkRequest/1KB/how=goflow-8                  	   21662	     27290 ns/op	    4096 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=goflow-input-8            	   27507	     21672 ns/op	    4094 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=by-hand-8                 	   26878	     22816 ns/op	   10104 B/op	      44 allocs/op
+BenchmarkRequest/10KB/how=goflow-8                 	    2443	    243385 ns/op	   38950 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=goflow-input-8           	    2998	    191225 ns/op	   39016 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=by-hand-8                	    3133	    196108 ns/op	   99437 B/op	     217 allocs/op
+BenchmarkRequest/100KB/how=goflow-8                	     225	   2601793 ns/op	  751911 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=goflow-input-8          	     285	   2060112 ns/op	  751804 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=by-hand-8               	     318	   1888242 ns/op	  992215 B/op	    1795 allocs/op
+BenchmarkParallel/1KB/how=goflow-8                 	   63969	     13055 ns/op	    4121 B/op	      34 allocs/op
+BenchmarkParallel/1KB/how=by-hand-8                	   32109	     17982 ns/op	   10159 B/op	      44 allocs/op
+BenchmarkRouting/static-1/router=goflow-8          	 3831288	       136.9 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-50/router=goflow-8         	 4404036	       130.0 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-500/router=goflow-8        	 3969855	       147.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-1/router=goflow-8           	 4544438	       132.1 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=goflow-8           	 2190752	       270.0 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/github/router=goflow-8            	 2612709	       227.4 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-1/router=bunrouter-8       	23392174	        24.38 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=bunrouter-8      	15697158	        38.21 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=bunrouter-8     	11103108	        54.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=bunrouter-8        	11931502	        49.93 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-5/router=bunrouter-8        	 2786077	       222.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/github/router=bunrouter-8         	 4375118	       148.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-1/router=chi-8             	 2407848	       259.9 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-50/router=chi-8            	 1992328	       307.7 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-500/router=chi-8           	 1431204	       411.3 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/param-1/router=chi-8              	 1000000	       577.3 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/param-5/router=chi-8              	  670172	       860.9 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/github/router=chi-8               	  832438	       673.9 ns/op	     625 B/op	       3 allocs/op
+BenchmarkRouting/static-1/router=servemux-8        	 3084981	       187.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=servemux-8       	 3095869	       203.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=servemux-8      	 2837983	       212.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=servemux-8         	 3975726	       149.8 ns/op	      16 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=servemux-8         	 1269654	       475.7 ns/op	     240 B/op	       4 allocs/op
+BenchmarkRouting/github/router=servemux-8          	 1867200	       319.8 ns/op	      42 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=goflow-8       	 6484417	        97.70 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=bunrouter-8    	24534502	        21.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-0/router=chi-8          	 2113671	       296.5 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-1/router=goflow-8       	 5312601	       110.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-1/router=bunrouter-8    	22004695	        24.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-1/router=chi-8          	 2089608	       305.7 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-5/router=goflow-8       	 4877011	       128.4 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-5/router=bunrouter-8    	12459535	        44.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-5/router=chi-8          	 1580884	       377.2 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-10/router=goflow-8      	 4023162	       148.9 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-10/router=bunrouter-8   	 9083119	        62.81 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-10/router=chi-8         	 1000000	       504.5 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/wrapped-1/router=goflow-8      	 1276562	       471.5 ns/op	     568 B/op	       5 allocs/op
+BenchmarkMiddleware/wrapped-5/router=goflow-8      	  315861	      2027 ns/op	    2264 B/op	      21 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/RajaARK99/goflow/benchmarks
+cpu: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+BenchmarkFeature/none-8 	  945235	       620.3 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-same-site-8         	 1000000	       603.6 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-other-site-8        	  950719	       625.2 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/request-id-8             	  410853	      1416 ns/op	     708 B/op	       9 allocs/op
+BenchmarkFeature/rate-limit-8             	  907237	       765.4 ns/op	     592 B/op	       7 allocs/op
+BenchmarkFeature/timeout-8                	  481558	      1281 ns/op	    1172 B/op	      11 allocs/op
+BenchmarkFeature/bearer-8                 	  838963	       712.0 ns/op	     644 B/op	       8 allocs/op
+BenchmarkFeature/none-10KB-8              	 1000000	       550.9 ns/op	     581 B/op	       6 allocs/op
+BenchmarkFeature/compress-8               	   48157	     11774 ns/op	    1364 B/op	      15 allocs/op
+BenchmarkFeature/compress-10KB-8          	   19603	     30555 ns/op	    1338 B/op	      15 allocs/op
+BenchmarkUnion/one-type-8                 	   89466	      6358 ns/op	    1642 B/op	       6 allocs/op
+BenchmarkUnion/discriminated-4-8          	   61324	      9516 ns/op	    1483 B/op	      26 allocs/op
+BenchmarkUnion/plain-4-8                  	   15378	     39880 ns/op	   32528 B/op	     276 allocs/op
+BenchmarkStream/memory/shared-8           	    1874	    291999 ns/op	   57645 B/op	    2022 allocs/op
+BenchmarkStream/connection/shared-8       	     100	   5042635 ns/op
+BenchmarkStream/memory/one-by-one-8       	     517	   1105234 ns/op	  105704 B/op	    4020 allocs/op
+BenchmarkStream/connection/one-by-one-8   	      85	   7129709 ns/op
+BenchmarkStream/memory/together-8         	     902	    611946 ns/op	   49801 B/op	    2022 allocs/op
+BenchmarkStream/connection/together-8     	     682	    911052 ns/op
+BenchmarkUpload/100KB-8                   	    4318	    142925 ns/op	 716.46 MB/s	  275755 B/op	      63 allocs/op
+BenchmarkUpload/10240KB-8                 	      33	  15571849 ns/op	 673.38 MB/s	 4276791 B/op	      85 allocs/op
+BenchmarkInput/valid-100B/how=unmarshal-8 	  389335	      1458 ns/op	  87.81 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=by-hand-8   	  187832	      3115 ns/op	  41.10 MB/s	     866 B/op	       9 allocs/op
+BenchmarkInput/valid-100B/how=goflow-8    	  291228	      2088 ns/op	  61.30 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=goflow-for-8         	  275829	      2192 ns/op	  58.40 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-1KB/how=unmarshal-8           	   47622	     12363 ns/op	  83.39 MB/s	    1664 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=by-hand-8             	   33285	     18289 ns/op	  56.37 MB/s	    6321 B/op	      34 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-8              	   35678	     16451 ns/op	  62.67 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-for-8          	   36538	     15999 ns/op	  64.44 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-10KB/how=unmarshal-8          	    5545	    115781 ns/op	  88.68 MB/s	   27115 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=by-hand-8            	    3913	    154724 ns/op	  66.36 MB/s	   61219 B/op	     199 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-8             	    3777	    159343 ns/op	  64.43 MB/s	   27148 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-for-8         	    3998	    156320 ns/op	  65.68 MB/s	   27147 B/op	     185 allocs/op
+BenchmarkInput/valid-100KB/how=unmarshal-8         	     516	   1150276 ns/op	  89.03 MB/s	  273295 B/op	    1745 allocs/op
+BenchmarkInput/valid-100KB/how=by-hand-8           	     418	   1533809 ns/op	  66.77 MB/s	  542101 B/op	    1763 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-8            	     340	   1729252 ns/op	  59.22 MB/s	  380785 B/op	    1752 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-for-8        	     356	   1688686 ns/op	  60.65 MB/s	  380621 B/op	    1751 allocs/op
+BenchmarkInput/invalid-first-1KB/how=by-hand-8     	   35523	     16785 ns/op	    5228 B/op	      35 allocs/op
+BenchmarkInput/invalid-first-1KB/how=goflow-8      	   72895	      8110 ns/op	    1739 B/op	      12 allocs/op
+BenchmarkInput/unknown-100/how=by-hand-8           	   16303	     36440 ns/op	   13250 B/op	      43 allocs/op
+BenchmarkInput/unknown-100/how=goflow-8            	   20629	     30125 ns/op	   17935 B/op	     126 allocs/op
+BenchmarkOutput/1KB/how=checked-8                  	   47835	     13075 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=unchecked-8                	   83062	      9927 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=raw-handler-8              	   62961	      8199 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=checked-8                 	    4038	    132893 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=unchecked-8               	   10000	     52111 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=raw-handler-8             	   12048	     49439 ns/op	     357 B/op	       7 allocs/op
+BenchmarkRequest/100B/how=goflow-8                 	  108513	      5864 ns/op	    1400 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=goflow-input-8           	  121069	      5062 ns/op	    1400 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=by-hand-8                	  115689	      5851 ns/op	    1775 B/op	      16 allocs/op
+BenchmarkRequest/1KB/how=goflow-8                  	   17380	     33341 ns/op	    4095 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=goflow-input-8            	   23743	     25388 ns/op	    4096 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=by-hand-8                 	   22876	     26765 ns/op	   10082 B/op	      44 allocs/op
+BenchmarkRequest/10KB/how=goflow-8                 	    2132	    275527 ns/op	   39042 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=goflow-input-8           	    2743	    234890 ns/op	   39156 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=by-hand-8                	    2412	    258423 ns/op	   99830 B/op	     217 allocs/op
+BenchmarkRequest/100KB/how=goflow-8                	     100	   5086723 ns/op	  751150 B/op	    1782 allocs/op
+BenchmarkRequest/100KB/how=goflow-input-8          	     242	   2374231 ns/op	  751303 B/op	    1783 allocs/op
+BenchmarkRequest/100KB/how=by-hand-8               	     288	   2160421 ns/op	 1040726 B/op	    1798 allocs/op
+BenchmarkParallel/1KB/how=goflow-8                 	   46948	     19856 ns/op	    4126 B/op	      34 allocs/op
+BenchmarkParallel/1KB/how=by-hand-8                	   27736	     20657 ns/op	   10219 B/op	      44 allocs/op
+BenchmarkRouting/static-1/router=goflow-8          	 3510052	       153.9 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-50/router=goflow-8         	 3747734	       157.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-500/router=goflow-8        	 3163994	       184.5 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-1/router=goflow-8           	 3779031	       162.3 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=goflow-8           	 1662603	       358.6 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/github/router=goflow-8            	 1926224	       309.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-1/router=bunrouter-8       	19285221	        28.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=bunrouter-8      	13077130	        42.15 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=bunrouter-8     	 9855920	        59.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=bunrouter-8        	11615490	        53.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-5/router=bunrouter-8        	 2269363	       268.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/github/router=bunrouter-8         	 3520452	       159.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-1/router=chi-8             	 1900220	       326.7 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-50/router=chi-8            	 1580104	       376.9 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-500/router=chi-8           	 1265875	       469.5 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/param-1/router=chi-8              	  810201	       688.4 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/param-5/router=chi-8              	  616221	       971.8 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/github/router=chi-8               	  730734	       779.5 ns/op	     625 B/op	       3 allocs/op
+BenchmarkRouting/static-1/router=servemux-8        	 2680268	       212.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=servemux-8       	 2828986	       203.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=servemux-8      	 2690716	       225.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=servemux-8         	 3813158	       156.3 ns/op	      16 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=servemux-8         	 1000000	       551.3 ns/op	     240 B/op	       4 allocs/op
+BenchmarkRouting/github/router=servemux-8          	 1729993	       342.8 ns/op	      42 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=goflow-8       	 5687842	       115.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=bunrouter-8    	23539814	        22.94 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-0/router=chi-8          	 2127613	       299.8 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-1/router=goflow-8       	 4724358	       125.6 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-1/router=bunrouter-8    	20987362	        25.55 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-1/router=chi-8          	 1965033	       314.6 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-5/router=goflow-8       	 4440850	       132.9 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-5/router=bunrouter-8    	13638382	        40.06 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-5/router=chi-8          	 1787592	       350.8 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-10/router=goflow-8      	 4356746	       140.1 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-10/router=bunrouter-8   	 9500133	        55.37 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-10/router=chi-8         	 1401398	       437.9 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/wrapped-1/router=goflow-8      	 1440363	       428.8 ns/op	     568 B/op	       5 allocs/op
+BenchmarkMiddleware/wrapped-5/router=goflow-8      	  362178	      1765 ns/op	    2264 B/op	      21 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/RajaARK99/goflow/benchmarks
+cpu: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+BenchmarkFeature/none-8 	 1090231	       551.4 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-same-site-8         	 1000000	       594.5 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-other-site-8        	 1000000	       617.3 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/request-id-8             	  414378	      1340 ns/op	     708 B/op	       9 allocs/op
+BenchmarkFeature/rate-limit-8             	  863344	       724.6 ns/op	     592 B/op	       7 allocs/op
+BenchmarkFeature/timeout-8                	  503298	      1255 ns/op	    1172 B/op	      11 allocs/op
+BenchmarkFeature/bearer-8                 	  856234	       720.8 ns/op	     644 B/op	       8 allocs/op
+BenchmarkFeature/none-10KB-8              	 1000000	       589.2 ns/op	     581 B/op	       6 allocs/op
+BenchmarkFeature/compress-8               	   43164	     13410 ns/op	    1457 B/op	      15 allocs/op
+BenchmarkFeature/compress-10KB-8          	   17222	     34368 ns/op	    1403 B/op	      15 allocs/op
+BenchmarkUnion/one-type-8                 	   79399	      7244 ns/op	    1642 B/op	       6 allocs/op
+BenchmarkUnion/discriminated-4-8          	   56655	     10452 ns/op	    1484 B/op	      26 allocs/op
+BenchmarkUnion/plain-4-8                  	   13473	     44962 ns/op	   32535 B/op	     276 allocs/op
+BenchmarkStream/memory/one-by-one-8       	     475	   1282344 ns/op	  105707 B/op	    4020 allocs/op
+BenchmarkStream/connection/one-by-one-8   	      76	   7876492 ns/op
+BenchmarkStream/memory/together-8         	     867	    646799 ns/op	   49806 B/op	    2022 allocs/op
+BenchmarkStream/connection/together-8     	     699	    929408 ns/op
+BenchmarkStream/memory/shared-8           	    1749	    311009 ns/op	   57651 B/op	    2022 allocs/op
+BenchmarkStream/connection/shared-8       	     115	   5207521 ns/op
+BenchmarkUpload/100KB-8                   	    3390	    165631 ns/op	 618.24 MB/s	  275776 B/op	      63 allocs/op
+BenchmarkUpload/10240KB-8                 	      30	  16940635 ns/op	 618.97 MB/s	 4276711 B/op	      84 allocs/op
+BenchmarkInput/valid-100B/how=unmarshal-8 	  387472	      1526 ns/op	  83.88 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=by-hand-8   	  193958	      3159 ns/op	  40.53 MB/s	     868 B/op	       9 allocs/op
+BenchmarkInput/valid-100B/how=goflow-8    	  276478	      2132 ns/op	  60.03 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=goflow-for-8         	  294794	      2097 ns/op	  61.05 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-1KB/how=unmarshal-8           	   49957	     12173 ns/op	  84.69 MB/s	    1664 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=by-hand-8             	   32125	     18450 ns/op	  55.88 MB/s	    6322 B/op	      34 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-8              	   33781	     17102 ns/op	  60.28 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-for-8          	   35895	     17039 ns/op	  60.51 MB/s	    1667 B/op	      23 allocs/op
+BenchmarkInput/valid-10KB/how=unmarshal-8          	    4849	    120116 ns/op	  85.48 MB/s	   27115 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=by-hand-8            	    3976	    159762 ns/op	  64.26 MB/s	   61211 B/op	     199 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-8             	    3572	    166022 ns/op	  61.84 MB/s	   27155 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-for-8         	    3673	    164909 ns/op	  62.26 MB/s	   27158 B/op	     185 allocs/op
+BenchmarkInput/valid-100KB/how=unmarshal-8         	     529	   1166515 ns/op	  87.79 MB/s	  273295 B/op	    1745 allocs/op
+BenchmarkInput/valid-100KB/how=by-hand-8           	     397	   1522542 ns/op	  67.26 MB/s	  542379 B/op	    1763 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-8            	     349	   1691959 ns/op	  60.53 MB/s	  380730 B/op	    1751 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-for-8        	     346	   1676261 ns/op	  61.10 MB/s	  380704 B/op	    1751 allocs/op
+BenchmarkInput/invalid-first-1KB/how=by-hand-8     	   34491	     17849 ns/op	    5229 B/op	      35 allocs/op
+BenchmarkInput/invalid-first-1KB/how=goflow-8      	   71527	      8026 ns/op	    1739 B/op	      12 allocs/op
+BenchmarkInput/unknown-100/how=by-hand-8           	   15465	     38453 ns/op	   13251 B/op	      43 allocs/op
+BenchmarkInput/unknown-100/how=goflow-8            	   19248	     31468 ns/op	   17935 B/op	     126 allocs/op
+BenchmarkOutput/1KB/how=checked-8                  	   44005	     13382 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=unchecked-8                	   92289	      7011 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=raw-handler-8              	   86424	      6580 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=checked-8                 	    4920	    104308 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=unchecked-8               	   12134	     49339 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=raw-handler-8             	    9885	     54184 ns/op	     357 B/op	       7 allocs/op
+BenchmarkRequest/100B/how=goflow-8                 	   99196	      5802 ns/op	    1400 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=goflow-input-8           	  130754	      4813 ns/op	    1400 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=by-hand-8                	  120336	      5198 ns/op	    1778 B/op	      16 allocs/op
+BenchmarkRequest/1KB/how=goflow-8                  	   18637	     31969 ns/op	    4097 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=goflow-input-8            	   23838	     25104 ns/op	    4101 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=by-hand-8                 	   22860	     27154 ns/op	   10136 B/op	      44 allocs/op
+BenchmarkRequest/10KB/how=goflow-8                 	    1966	    282559 ns/op	   39070 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=goflow-input-8           	    2385	    244504 ns/op	   39046 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=by-hand-8                	    2174	    252976 ns/op	  100215 B/op	     217 allocs/op
+BenchmarkRequest/100KB/how=goflow-8                	     220	   2753248 ns/op	  751733 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=goflow-input-8          	     236	   2678755 ns/op	  751571 B/op	    1783 allocs/op
+BenchmarkRequest/100KB/how=by-hand-8               	     220	   2901512 ns/op	 1043757 B/op	    1798 allocs/op
+BenchmarkParallel/1KB/how=goflow-8                 	   38895	     18963 ns/op	    4122 B/op	      34 allocs/op
+BenchmarkParallel/1KB/how=by-hand-8                	   30288	     20138 ns/op	   10197 B/op	      44 allocs/op
+BenchmarkRouting/static-1/router=goflow-8          	 3428860	       153.4 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-50/router=goflow-8         	 3833226	       154.8 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-500/router=goflow-8        	 3209824	       182.7 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-1/router=goflow-8           	 4063318	       147.9 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=goflow-8           	 1916128	       308.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/github/router=goflow-8            	 2325374	       257.0 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-1/router=bunrouter-8       	21654405	        26.28 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=bunrouter-8      	15055419	        39.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=bunrouter-8     	10183273	        59.31 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=bunrouter-8        	11521135	        52.83 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-5/router=bunrouter-8        	 2592610	       231.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/github/router=bunrouter-8         	 4132716	       149.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-1/router=chi-8             	 2063731	       302.0 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-50/router=chi-8            	 1657621	       362.9 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-500/router=chi-8           	 1482684	       403.8 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/param-1/router=chi-8              	  993760	       632.7 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/param-5/router=chi-8              	  559891	       930.4 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/github/router=chi-8               	  788163	       747.5 ns/op	     625 B/op	       3 allocs/op
+BenchmarkRouting/static-1/router=servemux-8        	 2769470	       207.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=servemux-8       	 2838292	       208.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=servemux-8      	 2602707	       230.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=servemux-8         	 3821624	       157.7 ns/op	      16 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=servemux-8         	 1000000	       534.8 ns/op	     240 B/op	       4 allocs/op
+BenchmarkRouting/github/router=servemux-8          	 1773070	       337.8 ns/op	      42 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=goflow-8       	 5803328	       112.8 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=bunrouter-8    	23101375	        23.38 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-0/router=chi-8          	 2193475	       292.0 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-1/router=goflow-8       	 5088819	       121.0 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-1/router=bunrouter-8    	21386494	        25.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-1/router=chi-8          	 2122336	       293.9 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-5/router=goflow-8       	 4721689	       127.6 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-5/router=bunrouter-8    	13666620	        39.23 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-5/router=chi-8          	 1834297	       340.9 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-10/router=goflow-8      	 4523444	       138.6 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-10/router=bunrouter-8   	10214868	        56.91 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-10/router=chi-8         	 1466958	       413.3 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/wrapped-1/router=goflow-8      	 1497114	       407.9 ns/op	     568 B/op	       5 allocs/op
+BenchmarkMiddleware/wrapped-5/router=goflow-8      	  358430	      1736 ns/op	    2264 B/op	      21 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/RajaARK99/goflow/benchmarks
+cpu: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+BenchmarkFeature/none-8 	 1087088	       546.5 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-same-site-8         	 1000000	       572.5 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/cors-other-site-8        	 1000000	       607.7 ns/op	     580 B/op	       6 allocs/op
+BenchmarkFeature/request-id-8             	  437334	      1338 ns/op	     708 B/op	       9 allocs/op
+BenchmarkFeature/rate-limit-8             	  913674	       736.2 ns/op	     592 B/op	       7 allocs/op
+BenchmarkFeature/timeout-8                	  426549	      1244 ns/op	    1172 B/op	      11 allocs/op
+BenchmarkFeature/bearer-8                 	  911502	       702.4 ns/op	     644 B/op	       8 allocs/op
+BenchmarkFeature/none-10KB-8              	 1000000	       528.3 ns/op	     581 B/op	       6 allocs/op
+BenchmarkFeature/compress-8               	   49678	     11506 ns/op	    1425 B/op	      15 allocs/op
+BenchmarkFeature/compress-10KB-8          	   19759	     29937 ns/op	    1337 B/op	      15 allocs/op
+BenchmarkUnion/one-type-8                 	   96591	      6204 ns/op	    1641 B/op	       6 allocs/op
+BenchmarkUnion/discriminated-4-8          	   62960	      9515 ns/op	    1484 B/op	      26 allocs/op
+BenchmarkUnion/plain-4-8                  	   15282	     40069 ns/op	   32532 B/op	     276 allocs/op
+BenchmarkStream/memory/one-by-one-8       	     524	   1085778 ns/op	  105711 B/op	    4020 allocs/op
+BenchmarkStream/connection/one-by-one-8   	      85	   7420140 ns/op
+BenchmarkStream/memory/together-8         	     928	    618640 ns/op	   49795 B/op	    2022 allocs/op
+BenchmarkStream/connection/together-8     	     692	    969240 ns/op
+BenchmarkStream/memory/shared-8           	    2086	    276307 ns/op	   57629 B/op	    2022 allocs/op
+BenchmarkStream/connection/shared-8       	     120	   5063267 ns/op
+BenchmarkUpload/100KB-8                   	    4105	    151015 ns/op	 678.08 MB/s	  275763 B/op	      63 allocs/op
+BenchmarkUpload/10240KB-8                 	      37	  15381316 ns/op	 681.72 MB/s	 4277285 B/op	      86 allocs/op
+BenchmarkInput/valid-100B/how=unmarshal-8 	  412744	      1427 ns/op	  89.72 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=by-hand-8   	  196880	      3144 ns/op	  40.72 MB/s	     868 B/op	       9 allocs/op
+BenchmarkInput/valid-100B/how=goflow-8    	  271935	      2671 ns/op	  47.92 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-100B/how=goflow-for-8         	  217332	      2439 ns/op	  52.48 MB/s	     128 B/op	       2 allocs/op
+BenchmarkInput/valid-1KB/how=unmarshal-8           	   44463	     12950 ns/op	  79.62 MB/s	    1664 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=by-hand-8             	   30708	     18954 ns/op	  54.39 MB/s	    6320 B/op	      34 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-8              	   33104	     17537 ns/op	  58.79 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-1KB/how=goflow-for-8          	   35100	     17265 ns/op	  59.71 MB/s	    1666 B/op	      23 allocs/op
+BenchmarkInput/valid-10KB/how=unmarshal-8          	    4706	    121005 ns/op	  84.85 MB/s	   27117 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=by-hand-8            	    3994	    149973 ns/op	  68.46 MB/s	   61114 B/op	     199 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-8             	    3910	    163120 ns/op	  62.94 MB/s	   27152 B/op	     185 allocs/op
+BenchmarkInput/valid-10KB/how=goflow-for-8         	    3064	    167505 ns/op	  61.29 MB/s	   27153 B/op	     185 allocs/op
+BenchmarkInput/valid-100KB/how=unmarshal-8         	     543	   1137613 ns/op	  90.02 MB/s	  273293 B/op	    1745 allocs/op
+BenchmarkInput/valid-100KB/how=by-hand-8           	     420	   1458203 ns/op	  70.23 MB/s	  542607 B/op	    1763 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-8            	     367	   1591403 ns/op	  64.35 MB/s	  380672 B/op	    1751 allocs/op
+BenchmarkInput/valid-100KB/how=goflow-for-8        	     382	   1563357 ns/op	  65.51 MB/s	  380626 B/op	    1751 allocs/op
+BenchmarkInput/invalid-first-1KB/how=goflow-8      	   80782	      7367 ns/op	    1739 B/op	      12 allocs/op
+BenchmarkInput/invalid-first-1KB/how=by-hand-8     	   36250	     15929 ns/op	    5228 B/op	      35 allocs/op
+BenchmarkInput/unknown-100/how=by-hand-8           	   17546	     34134 ns/op	   13247 B/op	      43 allocs/op
+BenchmarkInput/unknown-100/how=goflow-8            	   21466	     28380 ns/op	   17935 B/op	     126 allocs/op
+BenchmarkOutput/1KB/how=checked-8                  	   47642	     12248 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=unchecked-8                	   99258	      5716 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/1KB/how=raw-handler-8              	  105736	      5717 ns/op	     356 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=checked-8                 	    6312	     95940 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=unchecked-8               	   12406	     48174 ns/op	     357 B/op	       7 allocs/op
+BenchmarkOutput/10KB/how=raw-handler-8             	   12768	     46751 ns/op	     357 B/op	       7 allocs/op
+BenchmarkRequest/100B/how=goflow-8                 	  108474	      5318 ns/op	    1399 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=goflow-input-8           	  127918	      4600 ns/op	    1399 B/op	      13 allocs/op
+BenchmarkRequest/100B/how=by-hand-8                	  129034	      4710 ns/op	    1776 B/op	      16 allocs/op
+BenchmarkRequest/1KB/how=goflow-8                  	   20187	     29593 ns/op	    4095 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=goflow-input-8            	   25582	     23679 ns/op	    4097 B/op	      34 allocs/op
+BenchmarkRequest/1KB/how=by-hand-8                 	   24261	     24673 ns/op	   10105 B/op	      44 allocs/op
+BenchmarkRequest/10KB/how=goflow-8                 	    2162	    289685 ns/op	   38991 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=goflow-input-8           	    2706	    220694 ns/op	   39020 B/op	     196 allocs/op
+BenchmarkRequest/10KB/how=by-hand-8                	    2794	    212225 ns/op	   99259 B/op	     216 allocs/op
+BenchmarkRequest/100KB/how=goflow-8                	     234	   2559350 ns/op	  752007 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=goflow-input-8          	     283	   2208750 ns/op	  751748 B/op	    1784 allocs/op
+BenchmarkRequest/100KB/how=by-hand-8               	     279	   2141994 ns/op	 1024550 B/op	    1797 allocs/op
+BenchmarkParallel/1KB/how=goflow-8                 	   45390	     16683 ns/op	    4121 B/op	      34 allocs/op
+BenchmarkParallel/1KB/how=by-hand-8                	   29736	     19263 ns/op	   10108 B/op	      44 allocs/op
+BenchmarkRouting/static-1/router=goflow-8          	 3446312	       152.5 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-50/router=goflow-8         	 3889456	       147.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-500/router=goflow-8        	 3251690	       177.8 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-1/router=goflow-8           	 3962026	       156.4 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=goflow-8           	 1903087	       312.3 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/github/router=goflow-8            	 2228955	       265.4 ns/op	     144 B/op	       1 allocs/op
+BenchmarkRouting/static-1/router=bunrouter-8       	20903706	        27.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=bunrouter-8      	14240865	        41.13 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=bunrouter-8     	10149700	        59.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=bunrouter-8        	11580256	        51.98 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-5/router=bunrouter-8        	 2601018	       232.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/github/router=bunrouter-8         	 3835808	       153.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-1/router=chi-8             	 2047136	       308.8 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-50/router=chi-8            	 1681324	       360.2 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/static-500/router=chi-8           	 1482888	       404.2 ns/op	     368 B/op	       2 allocs/op
+BenchmarkRouting/param-1/router=chi-8              	  871248	       649.7 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/param-5/router=chi-8              	  643328	       936.5 ns/op	     704 B/op	       4 allocs/op
+BenchmarkRouting/github/router=chi-8               	  843726	       777.7 ns/op	     625 B/op	       3 allocs/op
+BenchmarkRouting/static-1/router=servemux-8        	 2855878	       215.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-50/router=servemux-8       	 2647018	       225.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/static-500/router=servemux-8      	 2470186	       242.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRouting/param-1/router=servemux-8         	 3556214	       170.5 ns/op	      16 B/op	       1 allocs/op
+BenchmarkRouting/param-5/router=servemux-8         	 1000000	       543.4 ns/op	     240 B/op	       4 allocs/op
+BenchmarkRouting/github/router=servemux-8          	 1632686	       359.0 ns/op	      42 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=goflow-8       	 5464509	       114.0 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-0/router=bunrouter-8    	23176766	        23.09 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-0/router=chi-8          	 2134048	       290.2 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-1/router=goflow-8       	 5002780	       120.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-1/router=bunrouter-8    	19822401	        25.71 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-1/router=chi-8          	 2124637	       298.2 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-5/router=goflow-8       	 4571984	       127.8 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-5/router=bunrouter-8    	14015703	        39.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-5/router=chi-8          	 1786708	       357.0 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/native-10/router=goflow-8      	 3641553	       149.2 ns/op	     144 B/op	       1 allocs/op
+BenchmarkMiddleware/native-10/router=bunrouter-8   	 9519307	        55.34 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMiddleware/native-10/router=chi-8         	 1499132	       406.6 ns/op	     368 B/op	       2 allocs/op
+BenchmarkMiddleware/wrapped-1/router=goflow-8      	 1468092	       409.0 ns/op	     568 B/op	       5 allocs/op
+BenchmarkMiddleware/wrapped-5/router=goflow-8      	  354500	      1760 ns/op	    2264 B/op	      21 allocs/op
+PASS

@@ -16,11 +16,11 @@ var CreateTaskSchema = z.For(func(t *CreateTask, r *z.Rules) {
 - **Mistakes found at startup**: conflicting routes and schemas that do not fit their types are reported together, with their location.
 - **No third-party dependencies.**
 
-> **Version 0.x.** The API may still change between minor versions. The [changelog](CHANGELOG.md) lists every breaking change.
+> **Release candidate.** Version 0.1.0 follows once this one has been tried in real projects. Until 1.0, the API may still change between minor versions. The [changelog](CHANGELOG.md) lists every breaking change.
 
 ## Contents
 
-[Install](#install) · [Quick start](#quick-start) · [Routes](#routes) · [Running](#running) · [Middleware](#middleware) · [Authentication](#authentication) · [Procedures](#procedures) · [Forms, files, and cookies](#forms-files-and-cookies) · [Streams and WebSockets](#streams-and-websockets) · [Schemas](#schemas) · [Errors](#errors) · [OpenAPI](#openapi) · [Testing](#testing) · [Options](#options) · [net/http and zog](#nethttp-and-zog) · [Performance](#performance) · [Limits](#limits) · [Examples](#examples) · [Development](#development)
+[Install](#install) · [Quick start](#quick-start) · [Routes](#routes) · [Running](#running) · [Middleware](#middleware) · [Authentication](#authentication) · [Procedures](#procedures) · [Forms, files, and cookies](#forms-files-and-cookies) · [Streams and WebSockets](#streams-and-websockets) · [Schemas](#schemas) · [Errors](#errors) · [OpenAPI](#openapi) · [Tracing and metrics](#tracing-and-metrics) · [Testing](#testing) · [Options](#options) · [net/http and zog](#nethttp-and-zog) · [Performance](#performance) · [Limits](#limits) · [Examples](#examples) · [Development](#development)
 
 ## Install
 
@@ -807,6 +807,20 @@ Other tools can generate clients from the document. This one makes types for Typ
 npx openapi-typescript http://localhost:8080/openapi.json -o api.ts
 ```
 
+## Tracing and metrics
+
+The module `adapters/otel` reports every request to [OpenTelemetry](https://opentelemetry.io), as a span and in the metric `http.server.request.duration`:
+
+```sh
+go get github.com/RajaARK99/goflow/adapters/otel
+```
+
+```go
+api.Use(otelgoflow.Middleware(otelgoflow.Config{})) // before other middleware
+```
+
+Pass `ctx.Context()` to databases and HTTP clients, so that their spans belong to the request. The ID of the trace is added to Goflow's log. Set up the OpenTelemetry SDK as usual; without it, nothing is reported.
+
 ## Testing
 
 A router is an `http.Handler`, so an API can be tested without a network. Calling `Finalize` in a test finds conflicting routes and schemas that do not fit their types:
@@ -876,11 +890,13 @@ zog's own rules apply: fields are optional unless `Required`, unknown fields are
 
 ## Performance
 
-On a laptop, checking and decoding 1 KB of JSON took about 1.5 times as long as `json.Unmarshal` alone. Routing was as fast as `http.ServeMux` or faster, and 1.8 to 3.5 times as fast as chi; bunrouter was faster than Goflow. `z.For` and `z.Object` are equally fast. [benchmarks/README.md](benchmarks/README.md) has all results and their limits.
+On a laptop, checking and decoding 1 KB of JSON took 1.3 times as long as `json.Unmarshal` alone. Routing was as fast as `http.ServeMux` or faster, and 1.9 to 4.1 times as fast as chi, while bunrouter was faster than Goflow. Over real connections, requests with 1 KB of JSON took about the same time with Goflow, chi, bunrouter, and plain `net/http`. [benchmarks/README.md](benchmarks/README.md) has all results and their limits.
 
 ## Limits
 
+- Sessions, password storage, HTML templates, and client generation are left to other packages.
 - It does not build with `GOEXPERIMENT=nojsonv2`.
+- It was not tested on macOS.
 
 ## Examples
 

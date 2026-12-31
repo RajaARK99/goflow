@@ -17,6 +17,7 @@ import (
 
 	"github.com/RajaARK99/goflow"
 	jwtauth "github.com/RajaARK99/goflow/adapters/jwt"
+	otelgoflow "github.com/RajaARK99/goflow/adapters/otel"
 	ws "github.com/RajaARK99/goflow/adapters/websocket"
 	"github.com/RajaARK99/goflow/auth"
 	"github.com/RajaARK99/goflow/middleware"
@@ -476,4 +477,8 @@ var echo = ws.Handler(ws.Config{}, AddressSchema, AddressSchema,
 
 func live(api *goflow.Router) {
 	api.GET("/echo", echo, goflow.Hidden())
+}
+
+func observed(api *goflow.Router) {
+	api.Use(otelgoflow.Middleware(otelgoflow.Config{})) // before other middleware
 }

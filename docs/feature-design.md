@@ -1,6 +1,6 @@
 # Design: remaining features for v0.1.0
 
-Status: **approved on 2026-12-31.** Stages 1 to 6 are built; the text describes them as built. For the other stages, API names are proposals.
+Status: **approved on 2026-12-31.** All stages are built, and the text describes them as built.
 
 ## 1. Rules for every feature
 
@@ -183,7 +183,7 @@ watch := goflow.Procedure().
 | Check on typed input | `.Check(func(ctx *goflow.Context, in UpdateUser) error)` runs after validation and before the handler, for example for "may this user change this record?". `Finalize` compares the type with that of the handler |
 | Output headers | `.Output(UserSchema, goflow.ToHeader("etag", "ETag"))`, the counterpart of `FromHeader` |
 | Several success responses | `.Responses(goflow.On[User](200, UserSchema), goflow.On[Job](202, JobSchema))`. The handler returns an interface or `any`, and the Go type of the value selects the response. An unknown type is a 500 |
-| Tracing and metrics | `otel.Middleware()`: one span per request and the standard HTTP metrics. Labels use the route pattern, never the path, because every new value costs memory in the metrics system |
+| Tracing and metrics | `otelgoflow.Middleware(cfg)`: one span per request and the standard HTTP metrics. Labels use the route pattern, never the path, because every new value costs memory in the metrics system |
 | OpenAPI 3.1 | `OpenAPIConfig.SpecVersion: "3.1"`, because many tools do not read 3.2 yet |
 | Slow request bodies | `goflow.WithBodyTimeout(d)`, 30 seconds by default, closes the gap that `Run` has today. A large body may take longer if it arrives with 16 KB per second |
 
@@ -211,7 +211,7 @@ Measured on 2026-12-31 on the development laptop (8 threads, Windows, Go 1.27.5)
 | **One event for many clients** | Encoding once per client | One `goflow.Event` for all streams: it is checked and encoded once |
 | **Request IDs** | 146 ns for the ID alone | Only with the middleware |
 | **Check for cross-site requests** | 34 ns | Only for procedures with a form |
-| **Tracing** | Not measured | Measured when built; sampling is decided by OpenTelemetry |
+| **Tracing** | 1.5 µs per request, and 3.6 µs if it is recorded | Sampling is decided by OpenTelemetry. The attributes of metrics are kept for each route and status |
 | **Transforms and struct tags** | Not measured | Tags cost nothing per request. A transform costs its function and one encoding, only for fields that use it |
 
 ### Budgets, checked by tests
@@ -239,9 +239,9 @@ Each stage is one pull request with tests, documentation, and an example. Fuzz t
 | 6 | Streams and clean stop, `adapters/websocket` | Uses compression and `Run` |
 | 7 | `adapters/otel`, benchmarks of everything, all fuzz tests for 10 minutes, README and specification | Checks the whole |
 
-Then v0.1.0 is published.
+Then v0.1.0-rc.1 is published, and v0.1.0 after it has been used in a real project.
 
-**The cost of this plan:** the first version comes later and has more public API at once, and after the release every change to that API breaks someone. That is why stages 1 to 6 are reviewed one by one.
+**The cost of this plan:** the first version comes later and has more public API at once, and after the release every change to that API breaks someone. That is why a release candidate comes first.
 
 ## 10. Not included
 
