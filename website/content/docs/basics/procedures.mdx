@@ -1,0 +1,77 @@
+---
+title: Procedures
+description: A procedure connects an input schema, an output schema, and a typed handler.
+---
+
+```go
+type SearchUsers struct {
+	TeamID  int64    `json:"teamId"`
+	Tags    []string `json:"tags"`
+	Page    int      `json:"page"`
+	TraceID *string  `json:"traceId"`
+}
+
+var searchUsers = goflow.Procedure().
+	Input(z.For(func(in *SearchUsers, r *z.Rules) {
+		r.Int(&in.TeamID).Min(1)
+		r.Field(&in.Tags, z.Array(z.String()).Max(10).Optional())
+		r.Int(&in.Page).Min(1).Default(1)
+	}), goflow.FromHeader("traceId", "X-Trace-Id")).
+	Output(z.For[UserPage]()).
+	Handler(func(ctx *goflow.Context, in SearchUsers) (UserPage, error) {
+		return UserPage{Names: in.Tags}, nil
+	})
+```
+
+```go
+// GET /teams/7/users?tags=go&tags=api&page=2
+api.GET("/teams/:teamId/users", searchUsers)
+```
+
+The handler gets the finished `SearchUsers`. `teamId` came from the path, `tags` and `page` from the query, and `traceId` from a header.
+
+## Where the input comes from
+
+Every field has exactly one source. Usually you do not have to say which:
+
+| Source | Used for |
+|---|---|
+| Path | Fields that are named like a parameter of the route |
+| Query | Other fields of `GET`, `HEAD`, and `DELETE` |
+| JSON body | Other fields of all other methods |
+| Header | Fields named with `goflow.FromHeader("field", "Header-Name")` |
+| Cookie | Fields named with `goflow.FromCookie("field", "cookie")` |
+| Form | Other fields of the body with `goflow.Multipart()` or `goflow.Form()` |
+
+`goflow.FromPath`, `FromQuery`, and `FromBody` choose another source, for example a query parameter of a `POST` route.
+
+Text from the path, the query, and headers is converted to the type of the field. A list in the query repeats the name: `?tags=go&tags=api`.
+
+## What is refused
+
+- A broken rule, a missing field, or a wrong type is answered with 422, and the handler does not run.
+- **Unknown fields are refused too**, so that a typing error such as `prioritty` does not go unnoticed. [`Strip`](/docs/validation/rules#unknown-fields) ignores them instead.
+- JSON that cannot be read, and names that appear twice, are answered with 400.
+
+## No input or no output
+
+`goflow.None` means that there is none. Without an output, the answer is `204 No Content`:
+
+```go
+var ping = goflow.Procedure().Handler(
+	func(ctx *goflow.Context, _ goflow.None) (goflow.None, error) {
+		return goflow.None{}, nil // 204 No Content
+	})
+```
+
+## Reuse a base
+
+Every method returns a changed copy. So you can prepare a base and use it many times:
+
+```go title="examples/users/procedures.go"
+var authed = goflow.Procedure().Auth(callers)
+```
+
+## Documentation
+
+`Summary`, `Description`, `Tags`, `OperationID`, `Deprecated`, and `Errors` describe the procedure in the [OpenAPI document](/docs/openapi/document). [All methods](/docs/reference/procedure) are in the reference.

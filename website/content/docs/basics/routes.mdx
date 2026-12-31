@@ -1,0 +1,60 @@
+---
+title: Routes
+description: Paths, parameters, wildcards, and groups.
+---
+
+```go
+api.GET("/health", hello)
+api.GET("/users/:id", hello)   // ctx.Param("id")
+api.GET("/files/*path", hello) // ctx.Param("path"), the rest of the path
+api.POST("/users", hello, goflow.MaxBodyBytes(64<<10))
+api.Handle("PURGE", "/cache", hello, goflow.Hidden()) // not in the OpenAPI document
+```
+
+There are methods for `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, and `HEAD`. `Handle` registers any other method.
+
+## Parameters
+
+| Pattern | Matches | Read with |
+|---|---|---|
+| `/users/:id` | `/users/42` | `ctx.Param("id")` is `42` |
+| `/files/*path` | `/files/a/b.txt` | `ctx.Param("path")` is `a/b.txt` |
+
+A `:name` is one segment of the path. A `*name` is the rest and must come last. Values are already decoded: `%20` arrives as a space.
+
+In a [procedure](/docs/basics/procedures), a field with the name of the parameter gets its value, converted to the type of the field.
+
+## Which route wins
+
+If several routes match, the most specific one is used: fixed text before a parameter, and a parameter before a wildcard. For `/users/me`, the route `/users/me` wins over `/users/:id`, in whatever order you registered them.
+
+Two routes that could never be told apart, such as `/users/:id` and `/users/:name`, are a mistake. The program reports it and does not start.
+
+## Groups
+
+A group shares a prefix, and often middleware or authentication:
+
+```go
+v1 := api.Group("/v1")
+v1.GET("/users", listUsers)
+
+v2 := api.Group("/v2")
+v2.GET("/users", listUsersV2)
+```
+
+Groups can contain groups. A group with an empty prefix only adds middleware.
+
+## Automatic answers
+
+- `GET` routes also answer `HEAD`.
+- `OPTIONS` lists the allowed methods.
+- A known path with a wrong method gets a 405 with the header `Allow`.
+- An unknown path gets a 404.
+
+## Options of a route
+
+| Option | Purpose |
+|---|---|
+| `goflow.With(mw...)` | Middleware for this route only |
+| `goflow.MaxBodyBytes(n)` | Another limit for the body |
+| `goflow.Hidden()` | Leaves the route out of the OpenAPI document |

@@ -1,0 +1,40 @@
+---
+title: Schemas of zog
+description: Use schemas written with zog, or connect another library.
+---
+
+If you already have schemas of [zog](https://github.com/Oudwins/zog), you can keep them:
+
+```sh
+go get github.com/RajaARK99/goflow/adapters/zog
+```
+
+```go title="examples/zogapp/main.go"
+type SignupInput struct {
+	Email string `json:"email"`
+	Age   int    `json:"age"`
+}
+
+var signupSchema = z.Struct(z.Shape{
+	"Email": z.String().Email().Required(),
+	"Age":   z.Int().GTE(18).Required(),
+}).Strict()
+
+var signup = goflow.Procedure().
+	InputExternal(zogadapter.Struct[SignupInput](signupSchema)).
+	Handler(func(ctx *goflow.Context, in SignupInput) (SignupOutput, error) {
+		return SignupOutput{Accepted: true}, nil
+	})
+```
+
+## What is different
+
+The rules of zog apply:
+
+- Fields are optional unless they are `Required`.
+- Unknown fields are ignored unless the schema is `Strict`.
+- Values are converted, so `"18"` is accepted for a number.
+
+## Another library
+
+Implement `goflow.ExternalSchema`, and use it with `InputExternal` and `OutputExternal`. The adapter for zog is a good model.

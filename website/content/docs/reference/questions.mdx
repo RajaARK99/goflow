@@ -1,0 +1,34 @@
+---
+title: Questions
+description: Short answers to what people ask first.
+---
+
+<Accordions type="multiple">
+<Accordion title="Can I use it in production?">
+It is tested thoroughly, but new: nobody has run it in production yet. Start with something small and less important. Until 1.0, minor versions may change the API, and the changelog says how.
+</Accordion>
+<Accordion title="Can I use it for microservices?">
+Yes. It makes small programs that start quickly and stop cleanly, with health checks, traces, and request IDs. Goflow does not contain service discovery, message queues, or gRPC.
+</Accordion>
+<Accordion title="Do I have to generate code?">
+No. Everything happens in ordinary Go code, when the program starts.
+</Accordion>
+<Accordion title="Does it work with my net/http middleware?">
+Yes, with `goflow.WrapHTTP`. The router is also an `http.Handler`, so you can mount it anywhere.
+</Accordion>
+<Accordion title="Why are unknown fields refused?">
+Because a typing error in an optional field would otherwise go unnoticed. `Strip()` ignores unknown fields.
+</Accordion>
+<Accordion title="Why did my program not start?">
+`Run` found mistakes in your routes or schemas. The message lists all of them, each with its place in the code.
+</Accordion>
+<Accordion title="Why do I get a 500 although my handler returned a value?">
+The value breaks the output schema. The log says which field. Often it is an empty pointer: add `omitzero` to its `json` tag, or `.Nullable()` to its schema.
+</Accordion>
+<Accordion title="Where do sessions and passwords go?">
+Into your own code, or to a login service. Goflow checks who sends a request, but it does not store users.
+</Accordion>
+<Accordion title="How do I report a problem?">
+Open an [issue on GitHub](https://github.com/RajaARK99/goflow/issues) with the smallest program that shows it.
+</Accordion>
+</Accordions>

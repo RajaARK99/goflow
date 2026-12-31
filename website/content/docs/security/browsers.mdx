@@ -1,0 +1,35 @@
+---
+title: Browsers and CORS
+description: Let a website on another domain call your API.
+---
+
+A page on `app.example.com` may only call `api.example.com` if the API agrees. That is CORS:
+
+```go
+api := goflow.New(goflow.WithCORS(goflow.CORSConfig{
+	Origins:     []string{"https://app.example.com"},
+	Credentials: true,
+}))
+```
+
+It is an option of the router and not middleware, because it must also answer requests that match no route. The allowed methods come from your routes.
+
+| Setting | Meaning |
+|---|---|
+| `Origins` | The allowed websites. `https://*.example.com` allows every name directly below, and `*` allows all. |
+| `Credentials` | Also allows cookies. Cannot be combined with `*`. |
+| `Headers` | Headers that the website may send. The default is `Authorization` and `Content-Type`. |
+| `Expose` | Headers of the answer that scripts may read |
+| `MaxAge` | How long a browser may remember the permission |
+
+## Do you need it?
+
+| Your website and API | CORS |
+|---|---|
+| Same domain, such as `example.com` and `example.com/api` | no |
+| Different domains, or different ports during development | yes |
+| No browser, only servers or mobile apps | no |
+
+<Callout>
+CORS does not protect your API. It only tells browsers which websites may read the answers. Anybody can still send requests with other programs, so you need [authentication](/docs/security/authentication).
+</Callout>

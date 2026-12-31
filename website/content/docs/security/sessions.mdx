@@ -1,0 +1,74 @@
+---
+title: Sessions
+description: Sign in with a cookie. You keep the sessions, and Goflow handles the cookie and the checks.
+---
+
+Goflow does not store sessions. You need a table with an ID, a user, and a time:
+
+```go
+type Sessions interface {
+	Create(ctx context.Context, user User) (id string, err error)
+	Find(ctx context.Context, id string) (User, error) // errNoRows if there is none
+	Delete(ctx context.Context, id string) error
+}
+
+const (
+	sessionCookie = "sid"
+	sessionTime   = 24 * time.Hour
+)
+```
+
+<Callout type="warn">
+The ID must be impossible to guess. Make it with `rand.Text()` from `crypto/rand`, and store only a hash of it.
+</Callout>
+
+## Sign in
+
+Set the cookie in the handler that has checked the password:
+
+```go
+return ctx.SetCookie("sid", sessionID, goflow.CookieOptions{MaxAge: 24 * time.Hour})
+```
+
+The cookie has safe attributes: scripts cannot read it, it is only sent over HTTPS, and not with most requests from other websites. Browsers make an exception for `localhost`, so development works without HTTPS.
+
+## Check it
+
+```go
+func sessionAuth(sessions Sessions) *auth.Scheme[User] {
+	return auth.Cookie("session", sessionCookie, func(ctx context.Context, id string) (User, error) {
+		user, err := sessions.Find(ctx, id)
+		if errors.Is(err, errNoRows) {
+			return User{}, auth.ErrInvalid
+		}
+		return user, err // a failing database is a 500, not a 401
+	})
+}
+```
+
+Then use it like any other [scheme](/docs/security/authentication): `Auth(users)` and `users.Principal(ctx)`.
+
+## Sign out
+
+```go
+func signOut(sessions Sessions) goflow.HandlerFunc {
+	return func(ctx *goflow.Context) error {
+		if err := ctx.CheckCrossOrigin(); err != nil {
+			return err
+		}
+		if err := sessions.Delete(ctx.Context(), ctx.Cookie(sessionCookie)); err != nil {
+			return err
+		}
+		if err := ctx.ClearCookie(sessionCookie, goflow.CookieOptions{}); err != nil {
+			return err
+		}
+		return ctx.NoContent()
+	}
+}
+```
+
+## Requests from other websites
+
+A browser sends your cookie even if another website causes the request. That is how somebody could make your users do things they do not want.
+
+`auth.Cookie` and `auth.Basic` refuse such requests if they may change something. `GET` requests are let through, so **a `GET` route must never change anything**. A plain handler without `auth`, such as the one above, calls `ctx.CheckCrossOrigin()` itself.

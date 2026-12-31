@@ -1,0 +1,40 @@
+---
+title: Without the framework
+description: The package z also checks configuration files, messages of a queue, and any other JSON.
+---
+
+```go
+signups, err := z.Compile[Signup](SignupSchema) // once, at startup
+if err != nil {
+	return Signup{}, err
+}
+signup, err := signups.Parse(data)
+if invalid, ok := errors.AsType[*z.Error](err); ok {
+	fmt.Println(invalid.Pretty())
+}
+return signup, err
+```
+
+`Compile` connects a schema with a Go type and reports every mismatch. Do it once, at the start. The result can be used by many goroutines.
+
+## Read the problems
+
+`*z.Error` has a list of `Issues`, and two shorter forms:
+
+| Method | Result |
+|---|---|
+| `Pretty()` | A text for a terminal |
+| `Flatten()` | Messages by field, for a form |
+
+```go
+func messagesByField(err error) map[string][]string {
+	if invalid, ok := errors.AsType[*z.Error](err); ok {
+		return invalid.Flatten().FieldErrors
+	}
+	return nil
+}
+```
+
+## JSON Schema
+
+`z.ToJSONSchema(schema)` returns the schema as JSON Schema, for editors and other tools.

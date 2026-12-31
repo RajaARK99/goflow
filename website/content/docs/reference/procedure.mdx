@@ -1,0 +1,64 @@
+---
+title: Procedure
+description: All methods of goflow.Procedure(). Each one returns a changed copy.
+---
+
+## Input
+
+| Method | Purpose |
+|---|---|
+| `Input(schema, options…)` | Checks the input |
+| `InputExternal(schema, options…)` | The same for a schema of [another library](/docs/production/zog) |
+| `Check(fn)` | Runs when the input is valid, before the handler |
+
+| Option of `Input` | Purpose |
+|---|---|
+| `FromPath`, `FromQuery`, `FromBody` | Another source for these fields |
+| `FromHeader(field, header)` | Reads a header |
+| `FromCookie(field, cookie)` | Reads a cookie |
+| `Multipart()` | A form that can contain files |
+| `Form()` | An ordinary HTML form |
+
+## Output
+
+| Method | Purpose |
+|---|---|
+| `Output(schema, options…)` | Checks the result before it is sent |
+| `OutputExternal(schema, options…)` | The same for a schema of another library |
+| `Status(code)` | The status of a success, from 200 to 299 |
+| `Responses(On…)` | [Several kinds](/docs/basics/responses#several-kinds-of-answers) of successful answers |
+| `Events(schema, options…)` | A [stream](/docs/data/streams) of values |
+
+| Option of `Output` | Purpose |
+|---|---|
+| `ToHeader(field, header)` | Sends a field as a header |
+| `DocumentOnly()` | Describes the result without checking it |
+
+`JSONLines()` is an option of `Events`.
+
+## Around the handler
+
+| Method | Purpose |
+|---|---|
+| `Auth(scheme)` | Requires [authentication](/docs/security/authentication) and documents it |
+| `Use(middleware…)` | Adds middleware |
+
+## Documentation
+
+| Method | Purpose |
+|---|---|
+| `Summary(s)`, `Description(s)` | Short and long text |
+| `Tags(names…)` | Groups |
+| `OperationID(id)` | The name for generated clients |
+| `Errors(errs…)` | Errors that the procedure returns |
+| `Security(names…)` | Documents a check that happens elsewhere |
+| `Deprecated()` | Marks it as old |
+
+## The end
+
+| Method | The function is |
+|---|---|
+| `Handler(fn)` | `func(ctx *goflow.Context, in I) (O, error)` |
+| `Stream(fn)` | `func(ctx *goflow.Context, in I, out *goflow.Stream[E]) error` |
+
+The types come from your function. Use `goflow.None` for no input or no output.

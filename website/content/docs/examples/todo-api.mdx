@@ -1,0 +1,847 @@
+---
+title: Todo API
+description: A complete project with PostgreSQL, login, tests, and Docker. Copy it and change it.
+---
+
+Every user has todos of their own. They can create, list, change, and delete them.
+
+The code is in [`examples/todo`](https://github.com/RajaARK99/goflow/tree/main/examples/todo). It is a module of its own, so you can copy the directory and start.
+
+## Try it
+
+```sh
+git clone https://github.com/RajaARK99/goflow
+cd goflow/examples/todo
+docker compose up -d --build
+```
+
+Open `http://localhost:8080/docs` to see the API. For requests, you need a token:
+
+```sh
+# The same values as in compose.yaml
+export DATABASE_URL=unused JWT_SECRET=only-for-local-use-change-me-please
+export JWT_ISSUER=https://login.example.com JWT_AUDIENCE=https://todo.example.com
+TOKEN=$(go run ./cmd/devtoken ada)
+
+curl -X POST localhost:8080/v1/todos \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Buy milk"}'
+
+curl "localhost:8080/v1/todos?done=false&limit=10" -H "Authorization: Bearer $TOKEN"
+```
+
+## Structure
+
+<Files>
+  <Folder name="cmd" defaultOpen>
+    <Folder name="api" defaultOpen>
+      <File name="main.go" />
+    </Folder>
+    <Folder name="devtoken">
+      <File name="main.go" />
+    </Folder>
+  </Folder>
+  <Folder name="internal" defaultOpen>
+    <Folder name="config">
+      <File name="config.go" />
+    </Folder>
+    <Folder name="todo" defaultOpen>
+      <File name="todo.go" />
+    </Folder>
+    <Folder name="postgres" defaultOpen>
+      <File name="db.go" />
+      <File name="todos.go" />
+      <Folder name="migrations">
+        <File name="00001_create_todos.sql" />
+      </Folder>
+    </Folder>
+    <Folder name="httpapi" defaultOpen>
+      <File name="api.go" />
+      <File name="todo_schemas.go" />
+      <File name="todo_handlers.go" />
+      <File name="api_test.go" />
+      <File name="reference.html" />
+    </Folder>
+  </Folder>
+  <File name="Dockerfile" />
+  <File name="compose.yaml" />
+</Files>
+
+| Package | Knows about |
+|---|---|
+| `todo` | Nothing else. The types of the application. |
+| `postgres` | `todo` and SQL |
+| `httpapi` | `todo` and HTTP |
+| `cmd/api` | All of them, and connects them |
+
+`postgres` and `httpapi` do not know each other. You can change the database without touching the routes.
+
+## The application
+
+```go title="internal/todo/todo.go"
+// Package todo holds the types of the application. It knows nothing about
+// HTTP or the database.
+package todo
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+var ErrNotFound = errors.New("todo not found")
+
+type Todo struct {
+	ID        int64
+	Title     string
+	Note      *string
+	Done      bool
+	DueAt     *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type New struct {
+	Title string
+	Note  *string
+	DueAt *time.Time
+}
+
+// Change is a new value for a field, or no change if Set is false.
+type Change[T any] struct {
+	Set   bool
+	Value T
+}
+
+type Update struct {
+	Title Change[string]
+	Note  Change[*string] // nil removes the note
+	Done  Change[bool]
+	DueAt Change[*time.Time] // nil removes the date
+}
+
+type Filter struct {
+	Done   *bool // nil for all
+	Before int64 // only smaller IDs; 0 for the first page
+	Limit  int
+}
+
+// Store keeps todos. Every method only sees the todos of the owner, and
+// returns ErrNotFound for those of others.
+type Store interface {
+	Create(ctx context.Context, owner string, in New) (Todo, error)
+	Get(ctx context.Context, owner string, id int64) (Todo, error)
+	List(ctx context.Context, owner string, f Filter) ([]Todo, error) // newest first
+	Update(ctx context.Context, owner string, id int64, in Update) (Todo, error)
+	Delete(ctx context.Context, owner string, id int64) error
+}
+```
+
+`Change` tells "leave it" from "remove it", without a type of the HTTP layer.
+
+## Input and output
+
+```go title="internal/httpapi/todo_schemas.go"
+package httpapi
+
+import (
+	"time"
+
+	"github.com/RajaARK99/goflow/z"
+
+	"example.com/todo-api/internal/todo"
+)
+
+const (
+	maxTitle        = 200
+	maxNote         = 2000
+	defaultPageSize = 20
+	maxPageSize     = 100
+)
+
+type todoID struct {
+	ID int64 `json:"id"`
+}
+
+type createTodo struct {
+	Title string     `json:"title"`
+	Note  *string    `json:"note"`
+	DueAt *time.Time `json:"dueAt"`
+}
+
+// In updateTodo, a missing field stays as it is, and null removes the value.
+type updateTodo struct {
+	ID    int64            `json:"id"`
+	Title z.Opt[string]    `json:"title,omitzero"`
+	Note  z.Opt[string]    `json:"note,omitzero"`
+	Done  z.Opt[bool]      `json:"done,omitzero"`
+	DueAt z.Opt[time.Time] `json:"dueAt,omitzero"`
+}
+
+type listTodos struct {
+	Done   *bool  `json:"done"`
+	Cursor *int64 `json:"cursor"`
+	Limit  int    `json:"limit"`
+}
+
+type todoBody struct {
+	ID        int64      `json:"id"`
+	Title     string     `json:"title"`
+	Note      *string    `json:"note"`
+	Done      bool       `json:"done"`
+	DueAt     *time.Time `json:"dueAt"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+}
+
+type todoPage struct {
+	Items      []todoBody `json:"items"`
+	NextCursor *int64     `json:"nextCursor"` // null on the last page
+}
+
+var (
+	todoIDSchema = z.For(func(in *todoID, r *z.Rules) {
+		r.Int(&in.ID).Min(1)
+	})
+
+	createTodoSchema = z.For(func(in *createTodo, r *z.Rules) {
+		r.String(&in.Title).Trim().Min(1, "Enter a title").Max(maxTitle, "The title is too long")
+		r.String(&in.Note).Max(maxNote)
+	}).Meta(z.Meta{ID: "CreateTodo"})
+
+	updateTodoSchema = z.For(func(in *updateTodo, r *z.Rules) {
+		r.Int(&in.ID).Min(1)
+		r.String(&in.Title).Trim().Min(1, "Enter a title").Max(maxTitle, "The title is too long")
+		r.String(&in.Note).Max(maxNote).Nullable()
+		r.Field(&in.DueAt, z.ISODateTimeOffset().Nullable())
+	}).Refine(func(in updateTodo) bool {
+		return in.Title.Set || in.Note.Set || in.Done.Set || in.DueAt.Set
+	}, "Change at least one field")
+
+	listTodosSchema = z.For(func(in *listTodos, r *z.Rules) {
+		r.Int(&in.Cursor).Min(1)
+		r.Int(&in.Limit).Min(1).Max(maxPageSize).Default(defaultPageSize)
+	})
+
+	todoSchema = z.For(func(t *todoBody, r *z.Rules) {
+		r.String(&t.Note).Nullable()
+		r.Field(&t.DueAt, z.ISODateTimeOffset().Nullable())
+	}).Meta(z.Meta{ID: "Todo"})
+
+	todoPageSchema = z.For(func(p *todoPage, r *z.Rules) {
+		r.Field(&p.Items, z.Array(todoSchema))
+		r.Int(&p.NextCursor).Nullable()
+	}).Meta(z.Meta{ID: "TodoPage"})
+)
+
+func toBody(t todo.Todo) todoBody { return todoBody(t) }
+
+// change turns an optional value that cannot be null into a change.
+func change[T any](o z.Opt[T]) todo.Change[T] {
+	return todo.Change[T]{Set: o.Set, Value: o.Value}
+}
+
+// changeOrRemove does the same for a value that can be null.
+func changeOrRemove[T any](o z.Opt[T]) todo.Change[*T] {
+	if !o.Set || o.Null {
+		return todo.Change[*T]{Set: o.Set}
+	}
+	return todo.Change[*T]{Set: true, Value: &o.Value}
+}
+```
+
+The types of the API are separate from those of the application. So a new column in the database does not appear in the API by accident.
+
+## Routes and handlers
+
+```go title="internal/httpapi/todo_handlers.go"
+package httpapi
+
+import (
+	"net/http"
+
+	"github.com/RajaARK99/goflow"
+	"github.com/RajaARK99/goflow/auth"
+
+	"example.com/todo-api/internal/todo"
+)
+
+type todoHandlers struct {
+	todos todo.Store
+	users *auth.Scheme[User]
+}
+
+func (h todoHandlers) register(g *goflow.RouteGroup) {
+	todos := goflow.Procedure().Tags("todos")
+
+	g.POST("/todos", todos.
+		Summary("Create a todo").
+		Input(createTodoSchema).
+		Output(todoSchema).
+		Status(http.StatusCreated).
+		Handler(h.create))
+
+	g.GET("/todos", todos.
+		Summary("List todos, newest first").
+		Input(listTodosSchema).
+		Output(todoPageSchema).
+		Handler(h.list))
+
+	g.GET("/todos/:id", todos.
+		Summary("Get a todo").
+		Input(todoIDSchema).
+		Output(todoSchema).
+		Errors(errTodoNotFound).
+		Handler(h.get))
+
+	g.PATCH("/todos/:id", todos.
+		Summary("Change a todo").
+		Input(updateTodoSchema).
+		Output(todoSchema).
+		Errors(errTodoNotFound).
+		Handler(h.update))
+
+	g.DELETE("/todos/:id", todos.
+		Summary("Delete a todo").
+		Input(todoIDSchema).
+		Errors(errTodoNotFound).
+		Handler(h.delete))
+}
+
+func (h todoHandlers) owner(ctx *goflow.Context) string { return h.users.Principal(ctx).ID }
+
+func (h todoHandlers) create(ctx *goflow.Context, in createTodo) (todoBody, error) {
+	t, err := h.todos.Create(ctx.Context(), h.owner(ctx), todo.New(in))
+	return toBody(t), err
+}
+
+func (h todoHandlers) get(ctx *goflow.Context, in todoID) (todoBody, error) {
+	t, err := h.todos.Get(ctx.Context(), h.owner(ctx), in.ID)
+	return toBody(t), err
+}
+
+func (h todoHandlers) list(ctx *goflow.Context, in listTodos) (todoPage, error) {
+	filter := todo.Filter{Done: in.Done, Limit: in.Limit + 1} // one more shows if there is a next page
+	if in.Cursor != nil {
+		filter.Before = *in.Cursor
+	}
+	found, err := h.todos.List(ctx.Context(), h.owner(ctx), filter)
+	if err != nil {
+		return todoPage{}, err
+	}
+
+	page := todoPage{Items: make([]todoBody, 0, in.Limit)}
+	if len(found) > in.Limit {
+		found = found[:in.Limit]
+		page.NextCursor = &found[in.Limit-1].ID
+	}
+	for _, t := range found {
+		page.Items = append(page.Items, toBody(t))
+	}
+	return page, nil
+}
+
+func (h todoHandlers) update(ctx *goflow.Context, in updateTodo) (todoBody, error) {
+	t, err := h.todos.Update(ctx.Context(), h.owner(ctx), in.ID, todo.Update{
+		Title: change(in.Title),
+		Note:  changeOrRemove(in.Note),
+		Done:  change(in.Done),
+		DueAt: changeOrRemove(in.DueAt),
+	})
+	return toBody(t), err
+}
+
+func (h todoHandlers) delete(ctx *goflow.Context, in todoID) (goflow.None, error) {
+	return goflow.None{}, h.todos.Delete(ctx.Context(), h.owner(ctx), in.ID)
+}
+```
+
+The list uses the last ID as a cursor. Unlike page numbers, this stays fast with many rows, and nothing is skipped when somebody adds a todo in the meantime.
+
+## The router
+
+```go title="internal/httpapi/api.go"
+// Package httpapi connects HTTP to the application.
+package httpapi
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/RajaARK99/goflow"
+	"github.com/RajaARK99/goflow/adapters/jwt"
+	"github.com/RajaARK99/goflow/auth"
+	"github.com/RajaARK99/goflow/middleware"
+
+	"example.com/todo-api/internal/config"
+	"example.com/todo-api/internal/todo"
+)
+
+const (
+	requestTimeout    = 10 * time.Second
+	readyTimeout      = 2 * time.Second
+	maxBodyBytes      = 64 << 10
+	requestsPerMinute = 300
+)
+
+var (
+	errTodoNotFound = goflow.NewError(http.StatusNotFound, "todo_not_found", "Todo not found")
+	errNotReady     = goflow.NewError(http.StatusServiceUnavailable, "not_ready", "The service is not ready")
+)
+
+//go:embed reference.html
+var referencePage []byte
+
+// User is who sends the request.
+type User struct{ ID string }
+
+// LogAttr adds the user to the log of failed requests.
+func (u User) LogAttr() slog.Attr { return slog.String("user", u.ID) }
+
+type Deps struct {
+	Config config.Config
+	Log    *slog.Logger
+	Todos  todo.Store
+	Ready  func(context.Context) error
+}
+
+func New(d Deps) *goflow.Router {
+	opts := []goflow.Option{
+		goflow.WithLogger(d.Log),
+		goflow.WithMaxBodyBytes(maxBodyBytes),
+		goflow.WithErrorMapper(mapError),
+		goflow.WithOpenAPI(goflow.OpenAPIConfig{
+			Path: "/openapi.json", Title: "Todo API", Version: "1.0.0",
+		}),
+	}
+	if len(d.Config.CORSOrigins) > 0 {
+		opts = append(opts, goflow.WithCORS(goflow.CORSConfig{Origins: d.Config.CORSOrigins}))
+	}
+
+	api := goflow.New(opts...)
+	api.Use(
+		middleware.RequestID(middleware.RequestIDConfig{}),
+		middleware.Compress(),
+		middleware.Timeout(requestTimeout),
+	)
+
+	// For Kubernetes or a load balancer.
+	api.GET("/livez", live, goflow.Hidden())
+	api.GET("/readyz", ready(d.Ready), goflow.Hidden())
+
+	api.GET("/docs", docs, goflow.Hidden())
+
+	users := jwtauth.Bearer("bearerAuth", jwtauth.Config{
+		Key:      d.Config.JWTSecret,
+		Issuer:   d.Config.JWTIssuer,
+		Audience: d.Config.JWTAudience,
+	}, func(_ context.Context, c jwtauth.Claims) (User, error) {
+		if c.Subject == "" {
+			return User{}, auth.ErrInvalid
+		}
+		return User{ID: c.Subject}, nil
+	})
+
+	v1 := api.Group("/v1")
+	v1.Use(middleware.RateLimit(middleware.Limit{Requests: requestsPerMinute, Per: time.Minute}))
+	v1.Auth(users)
+	todoHandlers{d.Todos, users}.register(v1)
+	return api
+}
+
+// mapError translates errors of the application. All others become a 500
+// whose details are only logged.
+func mapError(err error) *goflow.Error {
+	if errors.Is(err, todo.ErrNotFound) {
+		return errTodoNotFound
+	}
+	return nil
+}
+
+func live(ctx *goflow.Context) error { return ctx.Text(http.StatusOK, "ok") }
+
+func docs(ctx *goflow.Context) error {
+	return ctx.Bytes(http.StatusOK, "text/html; charset=utf-8", referencePage)
+}
+
+func ready(check func(context.Context) error) goflow.HandlerFunc {
+	return func(ctx *goflow.Context) error {
+		limit, cancel := context.WithTimeout(ctx.Context(), readyTimeout)
+		defer cancel()
+		if err := check(limit); err != nil {
+			return errNotReady.WithCause(err)
+		}
+		return ctx.Text(http.StatusOK, "ok")
+	}
+}
+```
+
+## The database
+
+```sql title="internal/postgres/migrations/00001_create_todos.sql"
+-- +goose Up
+CREATE TABLE todos (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    owner_id   text        NOT NULL,
+    title      text        NOT NULL,
+    note       text,
+    done       boolean     NOT NULL DEFAULT false,
+    due_at     timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX todos_owner_id_idx ON todos (owner_id, id DESC);
+
+-- +goose Down
+DROP TABLE todos;
+```
+
+```go title="internal/postgres/todos.go"
+package postgres
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"example.com/todo-api/internal/todo"
+)
+
+const columns = `id, title, note, done, due_at, created_at, updated_at`
+
+// Todos is a todo.Store.
+type Todos struct{ db *pgxpool.Pool }
+
+var _ todo.Store = (*Todos)(nil)
+
+func NewTodos(db *pgxpool.Pool) *Todos { return &Todos{db} }
+
+func (s *Todos) Create(ctx context.Context, owner string, in todo.New) (todo.Todo, error) {
+	return s.one(ctx, `
+		INSERT INTO todos (owner_id, title, note, due_at)
+		VALUES ($1, $2, $3, $4)
+		RETURNING `+columns,
+		owner, in.Title, in.Note, in.DueAt)
+}
+
+func (s *Todos) Get(ctx context.Context, owner string, id int64) (todo.Todo, error) {
+	return s.one(ctx, `SELECT `+columns+` FROM todos WHERE owner_id = $1 AND id = $2`, owner, id)
+}
+
+func (s *Todos) List(ctx context.Context, owner string, f todo.Filter) ([]todo.Todo, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT `+columns+` FROM todos
+		WHERE owner_id = $1
+		  AND ($2::boolean IS NULL OR done = $2)
+		  AND ($3::bigint = 0 OR id < $3)
+		ORDER BY id DESC
+		LIMIT $4`,
+		owner, f.Done, f.Before, f.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[todo.Todo])
+}
+
+func (s *Todos) Update(ctx context.Context, owner string, id int64, in todo.Update) (todo.Todo, error) {
+	return s.one(ctx, `
+		UPDATE todos SET
+			title  = CASE WHEN $3 THEN $4 ELSE title END,
+			note   = CASE WHEN $5 THEN $6 ELSE note END,
+			done   = CASE WHEN $7 THEN $8 ELSE done END,
+			due_at = CASE WHEN $9 THEN $10 ELSE due_at END,
+			updated_at = now()
+		WHERE owner_id = $1 AND id = $2
+		RETURNING `+columns,
+		owner, id,
+		in.Title.Set, in.Title.Value,
+		in.Note.Set, in.Note.Value,
+		in.Done.Set, in.Done.Value,
+		in.DueAt.Set, in.DueAt.Value)
+}
+
+func (s *Todos) Delete(ctx context.Context, owner string, id int64) error {
+	tag, err := s.db.Exec(ctx, `DELETE FROM todos WHERE owner_id = $1 AND id = $2`, owner, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return todo.ErrNotFound
+	}
+	return err
+}
+
+func (s *Todos) one(ctx context.Context, sql string, args ...any) (todo.Todo, error) {
+	rows, err := s.db.Query(ctx, sql, args...)
+	if err != nil {
+		return todo.Todo{}, err
+	}
+	t, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[todo.Todo])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return todo.Todo{}, todo.ErrNotFound
+	}
+	return t, err
+}
+```
+
+**Every query contains the owner.** For a todo of somebody else, the answer is the same 404 as for one that does not exist, so nobody learns which IDs are in use.
+
+```go title="internal/postgres/db.go"
+// Package postgres stores the data in PostgreSQL.
+package postgres
+
+import (
+	"context"
+	"embed"
+	"fmt"
+	"io/fs"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Open connects and brings the tables up to date.
+func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	db, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, fmt.Errorf("connect to the database: %w", err)
+	}
+	if err := migrate(ctx, db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate the database: %w", err)
+	}
+	return db, nil
+}
+
+func migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	files, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		return err
+	}
+	// The lock lets several servers start at the same time.
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return err
+	}
+	db := stdlib.OpenDBFromPool(pool)
+	defer db.Close() // the pool stays open
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, files, goose.WithSessionLocker(locker))
+	if err != nil {
+		return err
+	}
+	_, err = provider.Up(ctx)
+	return err
+}
+```
+
+## Start
+
+```go title="cmd/api/main.go"
+// Command api serves the Todo API.
+package main
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"time"
+
+	"example.com/todo-api/internal/config"
+	"example.com/todo-api/internal/httpapi"
+	"example.com/todo-api/internal/postgres"
+)
+
+const startTimeout = 30 * time.Second
+
+func main() {
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(log); err != nil {
+		log.Error("the API stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
+	defer cancel()
+	db, err := postgres.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close() // after Run has finished all requests
+
+	api := httpapi.New(httpapi.Deps{
+		Config: cfg,
+		Log:    log,
+		Todos:  postgres.NewTodos(db),
+		Ready:  db.Ping,
+	})
+	return api.Run(cfg.Addr)
+}
+```
+
+```go title="internal/config/config.go"
+// Package config reads the settings from the environment.
+package config
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+)
+
+const (
+	defaultAddr    = ":8080"
+	minSecretBytes = 32
+)
+
+type Config struct {
+	Addr        string
+	DatabaseURL string
+	JWTSecret   []byte
+	JWTIssuer   string
+	JWTAudience string
+	CORSOrigins []string // websites that may call the API; empty for none
+}
+
+// Load reports all missing settings together.
+func Load() (Config, error) {
+	var errs []error
+	required := func(name string) string {
+		value := os.Getenv(name)
+		if value == "" {
+			errs = append(errs, fmt.Errorf("%s is not set", name))
+		}
+		return value
+	}
+	cfg := Config{
+		Addr:        cmp.Or(os.Getenv("ADDR"), defaultAddr),
+		DatabaseURL: required("DATABASE_URL"),
+		JWTSecret:   []byte(required("JWT_SECRET")),
+		JWTIssuer:   required("JWT_ISSUER"),
+		JWTAudience: required("JWT_AUDIENCE"),
+	}
+	if n := len(cfg.JWTSecret); n > 0 && n < minSecretBytes {
+		errs = append(errs, fmt.Errorf("JWT_SECRET needs at least %d bytes", minSecretBytes))
+	}
+	if origins := os.Getenv("CORS_ORIGINS"); origins != "" {
+		cfg.CORSOrigins = strings.Split(origins, ",")
+	}
+	return cfg, errors.Join(errs...)
+}
+```
+
+## Tests
+
+The store is an interface, so the tests need no database:
+
+```go title="internal/httpapi/api_test.go"
+package httpapi
+
+import (
+	"context"
+	"log/slog"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"example.com/todo-api/internal/config"
+	"example.com/todo-api/internal/todo"
+)
+
+var testConfig = config.Config{
+	JWTSecret:   []byte("a-secret-for-tests-with-32-bytes!"),
+	JWTIssuer:   "test",
+	JWTAudience: "test",
+}
+
+// fakeStore has one todo, which belongs to ada.
+type fakeStore struct{ todo.Store }
+
+func (fakeStore) Create(_ context.Context, _ string, in todo.New) (todo.Todo, error) {
+	return todo.Todo{ID: 1, Title: in.Title}, nil
+}
+
+func (fakeStore) Get(_ context.Context, owner string, id int64) (todo.Todo, error) {
+	if owner != "ada" || id != 1 {
+		return todo.Todo{}, todo.ErrNotFound
+	}
+	return todo.Todo{ID: 1, Title: "Write docs"}, nil
+}
+
+func token(t *testing.T, user string) string {
+	t.Helper()
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"iss": testConfig.JWTIssuer, "aud": testConfig.JWTAudience, "sub": user,
+		"exp": time.Now().Add(time.Minute).Unix(),
+	}).SignedString(testConfig.JWTSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signed
+}
+
+func TestTodos(t *testing.T) {
+	api := New(Deps{Config: testConfig, Log: slog.New(slog.DiscardHandler), Todos: fakeStore{}})
+	if err := api.Finalize(); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name, user, method, path, body string
+		status                         int
+		want                           string
+	}{
+		{"create", "ada", "POST", "/v1/todos", `{"title":" Write docs "}`, 201, `"title":"Write docs"`},
+		{"empty title", "ada", "POST", "/v1/todos", `{"title":" "}`, 422, "Enter a title"},
+		{"get", "ada", "GET", "/v1/todos/1", "", 200, `"id":1`},
+		{"todo of another user", "bob", "GET", "/v1/todos/1", "", 404, "todo_not_found"},
+		{"no changes", "ada", "PATCH", "/v1/todos/1", `{}`, 422, "Change at least one field"},
+		{"not signed in", "", "GET", "/v1/todos/1", "", 401, "unauthenticated"},
+		{"API reference", "", "GET", "/docs", "", 200, "Scalar"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body))
+			if tt.body != "" {
+				r.Header.Set("Content-Type", "application/json")
+			}
+			if tt.user != "" {
+				r.Header.Set("Authorization", "Bearer "+token(t, tt.user))
+			}
+			w := httptest.NewRecorder()
+			api.ServeHTTP(w, r)
+			if w.Code != tt.status || !strings.Contains(w.Body.String(), tt.want) {
+				t.Errorf("got %d %s, want %d with %s", w.Code, w.Body, tt.status, tt.want)
+			}
+		})
+	}
+}
+```
+
+They do not run the SQL. For a real project, add tests of `internal/postgres` with a PostgreSQL in Docker.
+
+## Before you use it
+
+- **Login**: this API only checks tokens. With a service such as Auth0 or Keycloak, set `JWKSURL` instead of `Key` and delete `devtoken`.
+- **Secrets**: take them from a secret store and not from `compose.yaml`.
+- **Everything else** is in the list on the page [Deployment](/docs/production/deployment#before-you-go-live).

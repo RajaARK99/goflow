@@ -1,0 +1,4 @@
+{
+  "title": "Files and live data",
+  "pages": ["files", "static-files", "streams", "websockets"]
+}

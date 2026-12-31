@@ -1,0 +1,56 @@
+---
+title: WebSockets
+description: Typed messages in both directions, checked by schemas.
+---
+
+```sh
+go get github.com/RajaARK99/goflow/adapters/websocket
+```
+
+```go
+var echo = ws.Handler(ws.Config{}, AddressSchema, AddressSchema,
+	func(ctx *goflow.Context, conn *ws.Conn[Address, Address]) error {
+		for {
+			message, err := conn.Receive()
+			if err != nil {
+				return err
+			}
+			if err := conn.Send(message); err != nil {
+				return err
+			}
+		}
+	})
+
+api.GET("/echo", echo, goflow.Hidden())
+```
+
+The first schema is for messages of the client, the second for yours. `Hidden` is needed because OpenAPI cannot describe WebSockets.
+
+## Messages that break the schema
+
+`Receive` returns a `*z.Error`, and the connection still works. You can tell the client what is wrong and go on, or return the error to close the connection.
+
+## Send and receive at the same time
+
+`Send` may be called by several goroutines, also while `Receive` is waiting. `Receive` must only be called by one. The [live messages](/docs/examples/live-messages) example has both.
+
+## Login
+
+Browsers cannot send an `Authorization` header here. There are two ways:
+
+1. **A cookie**, which the browser sends by itself. Protect the route with [`auth.Cookie`](/docs/security/sessions).
+2. **A token in the first message**, which your handler checks before it does anything else.
+
+Other websites cannot connect, unless `WithCORS` allows them to use credentials.
+
+## Limits
+
+| Setting of `ws.Config` | Default |
+|---|---|
+| `MaxMessage` | 64 KiB |
+| `SendTimeout` | 10 seconds for a client to accept a message |
+| `PingInterval` | 30 seconds between two checks that the client is there |
+
+## WebSocket or stream?
+
+If only the server sends, prefer a [stream](/docs/data/streams). It is simpler, browsers reconnect by themselves, and it appears in the OpenAPI document.

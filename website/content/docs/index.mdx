@@ -1,0 +1,57 @@
+---
+title: Introduction
+description: Goflow is a Go framework for HTTP APIs. You write a struct and its rules once, and it does the repetitive work.
+---
+
+An API usually says the same thing several times: in a struct, in the checks of the input, in the error messages, and in the documentation. With Goflow you say it once.
+
+```go title="The rules of one endpoint"
+var CreateTaskSchema = z.For(func(t *CreateTask, r *z.Rules) {
+	r.String(&t.Title).Trim().Min(3, "Title is too short").Max(100)
+	r.Int(&t.Priority).Min(1).Max(5).Default(3)
+	r.String(&t.Note).Max(500)
+})
+```
+
+From these rules, Goflow
+
+- **checks the input** and refuses a bad request with a clear answer, before your code runs,
+- **calls your handler** with a filled struct of the right type,
+- **checks the output**, so that a mistake of yours never reaches a client,
+- **writes the OpenAPI document**, which is always up to date.
+
+## Who it is for
+
+Goflow is for people who write JSON APIs in Go and want typed handlers without generated code. If you know [Zod](https://zod.dev) from TypeScript, you already know the rules: names, error codes, and messages are the same.
+
+It is built on `net/http`. Your middleware, your handlers, and `httptest` keep working.
+
+## What is included
+
+| Part | What it does |
+|---|---|
+| [Router](/docs/basics/routes) | Parameters, wildcards, and groups. Reports conflicting routes when the program starts. |
+| [Procedures](/docs/basics/procedures) | Handlers with a typed input and output. |
+| [Validation](/docs/validation/structs) | Rules in Go code or in struct tags, unions, and rules of your own. |
+| [Security](/docs/security/authentication) | Bearer tokens, API keys, cookies, JSON Web Tokens, CORS, and rate limits. |
+| [Files and live data](/docs/data/files) | Uploads, static files, server-sent events, and WebSockets. |
+| [OpenAPI](/docs/openapi/document) | Version 3.2 or 3.1, generated from the code that serves the requests. |
+| [Production](/docs/production/testing) | Clean stop, tests, logs, tracing, and metrics. |
+
+The core has no third-party dependencies. JSON Web Tokens, OpenTelemetry, WebSockets, and zog are modules of their own, so you only download what you use.
+
+## Before you choose it
+
+<Callout type="warn" title="Goflow is new">
+Version 0.1 has not been used in production yet. Until 1.0, the API may change between minor versions. The [changelog](/docs/reference/changelog) lists every breaking change.
+</Callout>
+
+It leaves some things to other packages: sessions, password storage, HTML templates, databases, and client generation.
+
+## Next
+
+<Cards>
+  <Card title="Installation" href="/docs/installation">What you need, and how to install it.</Card>
+  <Card title="Quick start" href="/docs/quick-start">An API with two routes in one file.</Card>
+  <Card title="Todo API" href="/docs/examples/todo-api">A complete project with PostgreSQL, login, tests, and Docker.</Card>
+</Cards>

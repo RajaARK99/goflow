@@ -1,0 +1,36 @@
+---
+title: Ready-made middleware
+description: What the package goflow/middleware contains, and what each part costs.
+---
+
+| Middleware | What it does | Time per request |
+|---|---|---|
+| `RequestID(cfg)` | Sends an `X-Request-Id`, and adds it to the log | 0.8 µs |
+| `Compress()` | Sends text of 1 KB or more with gzip | 11 µs for 1 KB |
+| `RateLimit(limit)` | Refuses [too many requests](/docs/security/rate-limits) with 429 | 0.2 µs |
+| `Timeout(d)` | Ends the context after a time, which becomes a 503 | 0.7 µs |
+
+Measured on a [laptop](/docs/reference/performance). For comparison: a request with 1 KB of input and output takes about 30 µs.
+
+## RequestID
+
+`middleware.RequestIDFrom(ctx)` returns the ID. An ID that the client sends is ignored, unless `TrustIncoming` is set. Set it only behind a proxy that sets or removes the header.
+
+## Compress
+
+Event streams are not compressed. To leave out one answer, set the header `Cache-Control: no-transform`. Do that if an answer has a secret together with text that somebody else can choose, because its size could tell something about the secret.
+
+## RateLimit
+
+| Field | Default |
+|---|---|
+| `Requests`, `Per` | Required |
+| `Key` | The address of the client. For IPv6, its /64 network. |
+| `TrustedProxies` | None |
+| `Store` | In memory, for this program alone |
+| `Refuse` | No: if the store fails, requests are allowed |
+| `OnError` | None |
+
+## Timeout
+
+It only ends the context. A handler that does not pass `ctx.Context()` to its database keeps running.

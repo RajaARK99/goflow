@@ -1,0 +1,29 @@
+---
+title: net/http
+description: Use the handlers and middleware that you already have, and move to Goflow step by step.
+---
+
+```go
+api.Use(goflow.WrapHTTP(securityHeaders))                 // net/http middleware
+api.GET("/reports/:id", goflow.FromHTTP(existingHandler)) // r.PathValue("id") works
+
+mux := http.NewServeMux()
+mux.Handle("/v1/", http.StripPrefix("/v1", api)) // a router is an http.Handler
+```
+
+| You have | Use |
+|---|---|
+| Middleware for `net/http` | `goflow.WrapHTTP(mw)` |
+| A handler for `net/http` | `goflow.FromHTTP(handler)`. Parameters are in `r.PathValue`. |
+| A mux or another router | The router is an `http.Handler`, so mount it anywhere. |
+
+## Move step by step
+
+1. Mount Goflow in your existing mux under a new prefix, such as `/v2/`.
+2. Write new routes there.
+3. Move old routes when you have to change them anyway. `FromHTTP` lets you take a handler over as it is.
+
+## Good to know
+
+- `WrapHTTP` needs 4 memory allocations per request and layer, and native middleware none. That only matters for very small requests.
+- Middleware that hides the response writer must have a method `Unwrap`, or [streams](/docs/data/streams) do not work. Goflow logs it if that happens.

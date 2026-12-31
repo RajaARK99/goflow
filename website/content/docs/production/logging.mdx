@@ -1,0 +1,53 @@
+---
+title: Logs, traces, and metrics
+description: See what your API does, and find out why a request failed.
+---
+
+## Logs
+
+Goflow writes to `slog.Default()`. For JSON, or another place, give it a logger:
+
+```go
+log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+return goflow.New(goflow.WithLogger(log))
+```
+
+| Event | Level |
+|---|---|
+| A request that failed with a status of 500 or more | error, with the cause and, after a panic, the stack |
+| Other failed requests, such as a 404 or 422 | debug, because clients cause them |
+| Starting, stopping, and diagnostics of OpenAPI | info |
+
+Successful requests are not logged. Add [middleware](/docs/basics/middleware) if you want an access log.
+
+## Add the user to the log
+
+A value that is stored under a key can add itself to every message about the request:
+
+```go
+type LoggedUser struct{ ID string }
+
+func (u LoggedUser) LogAttr() slog.Attr { return slog.String("user", u.ID) }
+
+var loggedUser = goflow.NewKey[LoggedUser]("user")
+```
+
+It also works with the user type of an [`auth`](/docs/security/authentication) scheme.
+
+## Request IDs
+
+`middleware.RequestID` gives every request an ID, sends it as `X-Request-Id`, and adds it to the log. When a user reports a problem, ask for this ID.
+
+## Traces and metrics
+
+```sh
+go get github.com/RajaARK99/goflow/adapters/otel
+```
+
+```go
+api.Use(otelgoflow.Middleware(otelgoflow.Config{})) // before other middleware
+```
+
+Every request becomes a span, and is counted in the metric `http.server.request.duration`. Set up the [OpenTelemetry SDK](https://opentelemetry.io/docs/languages/go/getting-started/) as usual. Without it, nothing is reported.
+
+Pass `ctx.Context()` to databases and HTTP clients, so that their spans belong to the request. The ID of the trace is added to the log.

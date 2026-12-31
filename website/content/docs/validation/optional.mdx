@@ -1,0 +1,63 @@
+---
+title: Missing, null, and default
+description: Fields are required. A pointer, z.Opt, or a default changes that.
+---
+
+| Field | May be missing | May be `null` |
+|---|---|---|
+| `T` | no | no |
+| `*T` or `z.Opt[T]` | yes | no |
+| `*T` or `z.Opt[T]` with `.Nullable()` | yes | yes |
+| with `.Default(v)` | yes, and `v` is used | only with `.Nullable()` |
+
+## Defaults
+
+```go
+r.Int(&t.Priority).Min(1).Max(5).Default(3)
+```
+
+The default is used if the field is missing. It is also in the OpenAPI document. A default that breaks its own rules is a mistake that is reported at the start.
+
+## PATCH: missing or null?
+
+For a change, there is a difference between "leave it as it is" and "remove it". A pointer cannot tell them apart. `z.Opt` can:
+
+```go
+type UpdateUser struct {
+	Name z.Opt[string] `json:"name,omitzero"`
+	Note z.Opt[string] `json:"note,omitzero"`
+}
+
+var UpdateUserSchema = z.For(func(u *UpdateUser, r *z.Rules) {
+	r.String(&u.Name).Min(2)
+	r.String(&u.Note).Nullable()
+})
+```
+
+```go
+switch {
+case !in.Note.Set:
+	return "leave the note unchanged"
+case in.Note.Null:
+	return "delete the note"
+default:
+	return "set the note to " + in.Note.Value
+}
+```
+
+| Request | Meaning |
+|---|---|
+| `{}` | The note stays as it is |
+| `{"note": null}` | The note is removed |
+| `{"note": "Call back"}` | The note is replaced |
+
+## In the output
+
+Go writes an empty pointer as `null`. You have to say what you want:
+
+| You want | Write |
+|---|---|
+| The field to be left out | `omitzero` in the `json` tag |
+| `null` in the answer | `.Nullable()` in the schema |
+
+A field with neither is reported at the start, because the answer could break its own schema.

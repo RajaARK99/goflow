@@ -9,7 +9,7 @@ import (
 )
 
 //go:embed reference.html
-var referencePage []byte // the application's own copy of 13.1 or 13.2
+var referencePage []byte // swagger.html is the same for Swagger UI
 
 func main() {
 	api := goflow.New(goflow.WithOpenAPI(goflow.OpenAPIConfig{

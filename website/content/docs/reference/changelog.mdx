@@ -1,0 +1,27 @@
+---
+title: Changelog
+description: What changed in each version.
+---
+
+Until 1.0, a minor version may contain breaking changes. They are always listed here.
+
+## 0.1.0
+
+31 December 2026. The first release. It needs Go 1.27 or later.
+
+- **Router** on `net/http`, with parameters, wildcards, groups, and middleware. All mistakes are reported at once.
+- **`Run`** checks the router, serves it, and stops cleanly.
+- **Procedures** with typed input and output, several responses, and checks before the handler.
+- **Validation** modelled on Zod 4, with messages of your own. It also works without the framework.
+- **Schemas from structs**, with rules in a function or in struct tags.
+- **Unions**, tuples, and transforms.
+- **OpenAPI** 3.2 and 3.1.
+- **Errors** in the format of RFC 9457.
+- **Middleware**: CORS, request IDs, compression, rate limits, and timeouts.
+- **Authentication** with bearer tokens, API keys, cookies, Basic, and JSON Web Tokens.
+- **Forms, files, cookies**, and static files.
+- **Streams and WebSockets** with typed messages.
+- **Tracing and metrics** with OpenTelemetry.
+- **Adapters** for `net/http` and zog.
+
+The complete list is in the [repository](https://github.com/RajaARK99/goflow/blob/main/CHANGELOG.md).
