@@ -262,6 +262,8 @@ func newDecodings(nodes map[*node]*compiled) *sync.Pool {
 			u = n.union.unmarshaler
 		case kindTransform:
 			u = n.transform.unmarshaler
+		case kindFile:
+			u = unmarshalerFor[Upload]()
 		default:
 			continue
 		}

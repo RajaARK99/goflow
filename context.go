@@ -49,6 +49,7 @@ type lazyState struct {
 	body    []byte
 	bodyErr error
 	hasBody bool
+	form    *formData
 }
 
 func (c *Context) more() *lazyState {
@@ -142,21 +143,15 @@ func (c *Context) readBody() ([]byte, error) {
 	if c.req.Body == nil {
 		return nil, nil
 	}
-	limit := c.router.cfg.maxBody
-	if c.route != nil {
-		limit = c.route.maxBody
-	}
+	body, done := c.limitedBody()
+	defer done()
 	var buf bytes.Buffer
 	if n := c.req.ContentLength; n > 0 {
 		// A client can claim any length, so do not trust a large one.
-		buf.Grow(int(min(n, limit, 1<<20)) + bytes.MinRead)
+		buf.Grow(int(min(n, 1<<20)) + bytes.MinRead)
 	}
-	_, err := buf.ReadFrom(http.MaxBytesReader(c.root.ResponseWriter, c.req.Body, limit))
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		return nil, errBodyTooLarge.WithCause(err)
-	}
-	if err != nil {
-		return nil, errBodyRead.WithCause(err)
+	if _, err := buf.ReadFrom(body); err != nil {
+		return nil, bodyError(err, errBodyRead)
 	}
 	return buf.Bytes(), nil
 }
@@ -271,7 +266,12 @@ func (c *Context) canRespond(status int) error {
 	return nil
 }
 
-func (c *Context) close() { c.closed = true }
+func (c *Context) close() {
+	c.closed = true
+	if c.lazy != nil && c.lazy.form != nil {
+		c.lazy.form.remove(c)
+	}
+}
 
 // Key is a typed key for values that live as long as the request. Keys are
 // compared by identity, so two keys never collide, even with the same name.

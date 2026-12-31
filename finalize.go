@@ -154,7 +154,11 @@ func (r *Router) compile() (*table, error) {
 			fail(err)
 			continue
 		}
-		c := &compiled{pattern: full, names: p.Names, handler: h, label: label, maxBody: cmp.Or(reg.cfg.maxBody, r.cfg.maxBody)}
+		maxBody := cmp.Or(reg.cfg.maxBody, r.cfg.maxBody)
+		if reg.proc != nil && reg.proc.def.form == formMultipart && reg.cfg.maxBody == 0 {
+			maxBody = max(maxBody, defaultMaxUpload)
+		}
+		c := &compiled{pattern: full, names: p.Names, handler: h, label: label, maxBody: maxBody}
 		tree := t.tree(reg.method)
 		if tree == nil {
 			tree = new(route.Tree[compiled])

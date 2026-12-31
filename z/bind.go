@@ -62,6 +62,14 @@ func (b *binder) bind(n *compiled, t reflect.Type, path string) {
 			b.bind(item, n.union.variants[i].typ, path)
 		}
 	}
+	if n.kind == kindFile && !b.documentOnly {
+		if b.output {
+			b.fail(path, "a File cannot be used for output")
+		} else if inner, _ := indirect(t); inner != uploadType {
+			b.fail(path, "a File needs the type goflow.File, not %v", t)
+		}
+		return
+	}
 	if t.Kind() == reflect.Interface && t.NumMethod() == 0 || t == rawType {
 		return
 	}

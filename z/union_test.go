@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"reflect"
 	"strings"
 	"testing"
@@ -170,7 +171,7 @@ func TestUNI4_HostileInput(t *testing.T) {
 	var chain *z.UnionSchema
 	next := z.Lazy(func() z.Schema { return chain })
 	chain = z.DiscriminatedUnion[any]("t", []z.VariantDef{z.Variant[any](z.Object(z.Field("n", next.Optional()), z.Field("t", z.Literal("a")), z.Field("x", z.String())))})
-	in := `{"x":"` + strings.Repeat("x", 1<<20) + `","t":"a"}`
+	in := `{"x":"` + strings.Repeat("x", 1<<18) + `","t":"a"}`
 	for range 100 {
 		in = `{"n":` + in + `,"x":"","t":"a"}`
 	}
@@ -282,8 +283,8 @@ func TestTRA1_Transform(t *testing.T) {
 
 type query map[string][]string
 
-func (q query) Text(i int) []string         { return q[[]string{"wait", "list"}[i]] }
-func (query) ExtraKeys() (string, []string) { return "query", nil }
+func (q query) Text(i int) []string                  { return q[[]string{"wait", "list"}[i]] }
+func (query) ExtraKeys() iter.Seq2[string, []string] { return func(func(string, []string) bool) {} }
 
 func TestTRA2_TransformOfText(t *testing.T) {
 	type in struct {

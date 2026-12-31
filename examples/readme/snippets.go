@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -365,4 +368,32 @@ func describe(p Payment) string {
 		return "bank account " + p.IBAN
 	}
 	return "nothing"
+}
+
+type UploadAvatar struct {
+	UserID int64       `json:"userId"`
+	Title  string      `json:"title"`
+	Avatar goflow.File `json:"avatar"`
+}
+
+var uploadAvatar = goflow.Procedure().
+	Input(z.For(func(in *UploadAvatar, r *z.Rules) {
+		r.String(&in.Title).Max(100)
+		r.Field(&in.Avatar, z.File().Max(5<<20).Types("image/png", "image/jpeg"))
+	}), goflow.Multipart()).
+	Handler(func(ctx *goflow.Context, in UploadAvatar) (goflow.None, error) {
+		path := filepath.Join(avatars, strconv.FormatInt(in.UserID, 10)) // not from in.Avatar.Name
+		return goflow.None{}, in.Avatar.SaveTo(path)
+	})
+
+var avatars = os.TempDir()
+
+func files(api *goflow.Router) {
+	api.POST("/users/:userId/avatar", uploadAvatar)
+
+	api.Static("/", os.DirFS("public"), goflow.StaticOptions{})
+}
+
+func signIn(ctx *goflow.Context, sessionID string) error {
+	return ctx.SetCookie("sid", sessionID, goflow.CookieOptions{MaxAge: 24 * time.Hour})
 }

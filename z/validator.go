@@ -71,7 +71,7 @@ func (w *walker) release() {
 	clear(w.path[:cap(w.path)])
 	w.out, w.path, w.name, w.seen = w.out[:0], w.path[:0], w.name[:0], w.seen[:0]
 	w.issues, w.aborted, w.output, w.quiet, w.root, w.rootRaw, w.messages = nil, 0, false, false, nil, nil, nil
-	w.sources, w.text, w.in = nil, nil, ""
+	w.sources, w.text, w.in, w.form = nil, nil, "", false
 	clear(w.choices[:cap(w.choices)])
 	w.choices, w.reread, w.found = w.choices[:0], 0, 0
 	walkers.Put(w)

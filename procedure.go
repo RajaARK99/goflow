@@ -42,6 +42,7 @@ type ProcedureBuilder struct {
 	extInput  ExternalSchema // instead of input
 	extOutput ExternalSchema // instead of output
 	sources   []fieldSource
+	form      string // the content type, if the body is a form
 	status    int
 	problems  []error
 

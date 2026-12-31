@@ -320,6 +320,20 @@ func (c *JSONSchemas) rules(n *node, path string, nullable bool) *ordered.Object
 		typ("array")
 		out.Set("items", c.convert(n.item, path+"[]"))
 		setLengths(out, n, "minItems", "maxItems")
+	case kindFile:
+		typ("string")
+		out.Set("format", "binary")
+		types, minSize, maxSize := fileRules(n)
+		if len(types) == 1 && !strings.Contains(types[0], "*") {
+			out.Set("contentMediaType", types[0])
+		}
+		// Not minLength and maxLength, which count characters.
+		if minSize > 0 {
+			out.Set("x-goflow-minSize", minSize)
+		}
+		if maxSize >= 0 {
+			out.Set("x-goflow-maxSize", maxSize)
+		}
 	case kindTuple:
 		typ("array")
 		items := make([]any, len(n.items))

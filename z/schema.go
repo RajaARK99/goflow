@@ -23,6 +23,7 @@ const (
 	kindBool
 	kindEnum
 	kindAny
+	kindFile
 	kindArray
 	kindObject
 	kindRecord

@@ -39,6 +39,14 @@ type getUser struct {
 	Trace  string   `json:"trace"`
 }
 
+type upload struct {
+	ID    int64         `json:"id"`
+	Theme *string       `json:"theme"`
+	Title string        `json:"title"`
+	Photo goflow.File   `json:"photo"`
+	More  []goflow.File `json:"more"`
+}
+
 // external stands for the schema of another library.
 type external struct{}
 
@@ -101,6 +109,18 @@ func exampleAPI(t testing.TB) *goflow.Router {
 		Inline any           `json:"inline"`
 		Wait   time.Duration `json:"wait"`
 		Point  [2]float64    `json:"point"`
+	}) (goflow.None, error) {
+		return goflow.None{}, nil
+	}))
+	api.POST("/uploads/:id", goflow.Procedure().Input(z.For(func(in *upload, r *z.Rules) {
+		r.Field(&in.Photo, z.File().Max(1000).Types("image/png"))
+		r.Field(&in.More, z.Array(z.File().Types("image/*", "text/plain")).Optional())
+	}), goflow.Multipart(), goflow.FromCookie("theme", "theme")).
+		Handler(func(*goflow.Context, upload) (goflow.None, error) { return goflow.None{}, nil }))
+	api.POST("/form", goflow.Procedure().Input(z.For[struct {
+		Name string `json:"name"`
+	}](), goflow.Form()).Handler(func(*goflow.Context, struct {
+		Name string `json:"name"`
 	}) (goflow.None, error) {
 		return goflow.None{}, nil
 	}))

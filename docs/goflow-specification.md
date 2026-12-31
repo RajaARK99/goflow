@@ -901,6 +901,10 @@ Every criterion is written so that one automated test can decide it. All require
 | CORS-1 to CORS-4 | `WithCORS` | Only listed origins get headers, also on errors, and look-alikes do not. A preflight request is answered with the methods of the routes before middleware runs. Unsafe or malformed settings are reported by `Finalize`. A request without an `Origin` costs no allocation |
 | AUTH-1 to AUTH-8 | Package `auth` | Missing and wrong credentials are 401 and tell apart; an error of the verify function is not a 401. Optional schemes accept only missing credentials. Cookies and Basic refuse requests from other websites that may change something. Groups, procedures, and alternatives are documented as they are checked |
 | JWT-1 to JWT-6 | Module `adapters/jwt` | Algorithms are bound to the type of the key. Changed, expired, unsigned, and confused tokens are refused. A remembered token is never used after its end or for more than a minute. The keys of a provider are fetched once at a time and at most every 10 seconds |
+| FORM-1 to FORM-7 | Forms and files | Fields and files are checked like other input. The type of a file comes from its contents and its name has no path. All limits, forms of other websites, and broken forms are refused, and no file stays on disk. A file of 100 MB needs less than 8 MB of memory |
+| BODY-1 | `WithBodyTimeout` | A body that stops arriving gives 408. The time of the handler does not count, and the connection stays usable |
+| COOKIE-1 | Cookies | `SetCookie` is safe by default and refuses values that browsers refuse. `FromCookie` checks input |
+| STATIC-1 | `Static` | Files are served with caching headers. Paths outside the directory, dotfiles, and lists of files are 404 |
 | LC-6 | No locks on the request path | A test-only build shows that dispatch performs one atomic load and no mutex operation; review confirms it |
 | LC-7 | `Run` | An invalid router or an address in use is returned as an error, and nothing is served. When asked to stop, it finishes running requests and returns nil, or an error if they take longer than the limit |
 
@@ -1418,7 +1422,7 @@ zog is MIT-licensed, which permits dependency and redistribution with the notice
 
 - `Finalize` collects errors from all steps it can reach and joins them with `errors.Join`.
 - `ServeHTTP` loads the table through an `atomic.Pointer`. If it is nil, the slow path takes the registration mutex and calls `Finalize`.
-- `Run` calls `Finalize`, returns its error without listening, and otherwise serves until an interrupt or `SIGTERM`. Running requests then have 10 seconds to finish. It limits the time for request headers (5 s) and idle connections (60 s), but not for bodies and responses, because that would also end long downloads and streams.
+- `Run` calls `Finalize`, returns its error without listening, and otherwise serves until an interrupt or `SIGTERM`. Running requests then have 10 seconds to finish. It limits the time for request headers (5 s) and idle connections (60 s), but not for responses, because that would also end long downloads and streams. `WithBodyTimeout` limits the time for bodies.
 - `http.ListenAndServe(":8080", api)` also works without an explicit call. **Code that does not use `Run` should still call `Finalize`**, because otherwise a configuration error shows up as 500 responses rather than a failed start.
 - After a successful `Finalize`, registration methods panic with an error wrapping `ErrFinalized`. A panic is appropriate: it is a programming error, and these methods return nothing.
 - After a failed `Finalize` the router is also frozen. The error is permanent.
@@ -2200,6 +2204,8 @@ goflow/
 ├── errors.go                 # Error, Issue, resolution, envelope
 ├── codec.go                  # JSON encoding and decoding
 ├── z/                        # schema library, usable on its own
+├── form.go, body.go          # forms, files, limits of bodies
+├── cookie.go, static.go
 ├── cors.go                   # WithCORS
 ├── auth/                     # bearer tokens, basic, API keys, cookies
 ├── middleware/               # request ID, compression, rate limit, timeout
@@ -2283,7 +2289,6 @@ Steps 1, 2, and 4 are independent and can proceed in parallel. Step 3 alone is a
 | Client generation | Typed clients | Stable OpenAPI | External tool reading the document | High | No; the document is enough |
 | Tracing and metrics | Observability | Error hook, `RoutePattern` | Separate modules, because of OpenTelemetry | High | Yes: hook and pattern exist |
 | Streaming and SSE | Long responses | Response writer | Needs a streaming output kind; per-event validation; 3.2 `itemSchema` | Medium | No; raw handlers can stream today |
-| File uploads | Forms and binaries | Body handling | New body source and content types | Medium | No |
 | Tri-state optional type | PATCH semantics | Binder | Additive type | Medium | No |
 | Input-aware middleware | Checks on typed input | Procedures | New typed hook between decode and handler | Medium | No |
 | Advanced hooks | Lifecycle customisation | Context | Before-write hook would affect buffering | Low | No |
