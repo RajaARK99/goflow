@@ -13,8 +13,12 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -24,15 +28,17 @@ jobs:
       - name: Formatting
         run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - name: No third-party dependencies
-        run: test "$(go list -m all | wc -l)" -eq 1
+        run: test "$(go list -m all)" = "github.com/RajaARK99/goflow"
       - run: go vet ./...
       - run: go test -race ./...
       - name: Conformance
         working-directory: conformance
         run: go vet ./... && go test ./...
-      - name: zog adapter
-        working-directory: adapters/zog
-        run: go vet ./... && go test -race ./...
+      - name: Adapters
+        run: for m in adapters/*; do (cd "$m" && go vet ./... && go test -race ./...) || exit 1; done
+      - name: Examples
+        working-directory: examples
+        run: go vet ./... && go test ./...
       - name: Fuzz briefly
         run: |
           go test ./internal/route -run '^$' -fuzz FuzzTreeAgainstReference -fuzztime 15s
@@ -40,5 +46,7 @@ jobs:
           go test ./z -run '^$' -fuzz FuzzParse -fuzztime 15s
           go test ./z -run '^$' -fuzz FuzzEmail -fuzztime 15s
           go test ./z -run '^$' -fuzz FuzzText -fuzztime 15s
+          go test ./z -run '^$' -fuzz FuzzUnion -fuzztime 15s
+          go test . -run '^$' -fuzz FuzzForm -fuzztime 15s
       - name: Known vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1 ./...
