@@ -18,6 +18,9 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		t = r.table.Load()
 	}
 
+	if cors := r.cfg.cors; cors != nil && cors.respond(w, req, t) {
+		return
+	}
 	c := &Context{router: r, req: req, orig: req}
 	c.root.ResponseWriter = w
 	c.res = &c.root

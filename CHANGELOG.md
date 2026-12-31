@@ -15,11 +15,12 @@ The first release. It needs Go 1.27 or later.
 - **Schemas from structs**: `z.For` takes the fields from a Go struct, so that only rules have to be written.
 - **OpenAPI 3.2.1** documents, generated from the routes and schemas.
 - **Errors** in the form of RFC 9457, with stable codes. Unknown errors and panics are logged and answered with a generic 500.
+- **Middleware**: CORS, request IDs, compression, rate limits, and timeouts.
 - **Adapters** for `net/http` handlers and middleware, and for schemas of other libraries. The module `adapters/zog` connects [zog](https://github.com/Oudwins/zog) 0.24.
 
 ### Known limits
 
 - No unions, tuples, or schemas that change the type of a value.
-- No file uploads, streaming helpers, WebSockets, or CORS middleware. Handlers and middleware for `net/http` can fill these gaps.
+- No file uploads, streaming helpers, or WebSockets. Handlers and middleware for `net/http` can fill these gaps.
 - OAuth 2.0 flows cannot be described in the OpenAPI document.
 - It does not build with `GOEXPERIMENT=nojsonv2`.

@@ -20,6 +20,7 @@ type config struct {
 	hook         func(*Context, ErrorEvent)
 	messages     func(*Context, z.Issue) string
 	openAPI      *OpenAPIConfig
+	cors         *cors
 	registerErrs []error
 }
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -248,6 +249,16 @@ func (c *Context) NoContent() error {
 	return nil
 }
 
+// logAttrs returns the attributes of the values of the request.
+func (c *Context) logAttrs() (attrs []slog.Attr) {
+	for e := c.values; e != nil; e = e.next {
+		if v, ok := e.value.(interface{ LogAttr() slog.Attr }); ok {
+			c.guard("LogAttr", func() { attrs = append(attrs, v.LogAttr()) })
+		}
+	}
+	return attrs
+}
+
 func (c *Context) canRespond(status int) error {
 	switch {
 	case c.closed:
@@ -264,6 +275,9 @@ func (c *Context) close() { c.closed = true }
 
 // Key is a typed key for values that live as long as the request. Keys are
 // compared by identity, so two keys never collide, even with the same name.
+//
+// If a value has a method LogAttr() slog.Attr, the attribute is added to what
+// Goflow logs about the request.
 type Key[T any] struct{ name string }
 
 // NewKey creates a key. The name is only used for debugging.

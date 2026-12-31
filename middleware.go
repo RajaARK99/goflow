@@ -13,6 +13,29 @@ type HandlerFunc func(ctx *Context) error
 // finalized; the function it returns runs for every request.
 type Middleware func(next HandlerFunc) HandlerFunc
 
+// InvalidMiddleware is for functions that create middleware from settings. It
+// makes [Router.Finalize] report err, so that wrong settings are found at
+// startup.
+func InvalidMiddleware(err error) Middleware {
+	return func(HandlerFunc) HandlerFunc { panic(invalidMiddleware{err}) }
+}
+
+type invalidMiddleware struct{ err error }
+
+// apply calls m, and returns the error of [InvalidMiddleware].
+func (m Middleware) apply(next HandlerFunc) (h HandlerFunc, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			invalid, ok := v.(invalidMiddleware)
+			if !ok {
+				panic(v)
+			}
+			err = invalid.err
+		}
+	}()
+	return m(next), nil
+}
+
 // FromHTTP turns an [http.Handler] into a route handler. Path parameters are
 // available through [http.Request.PathValue].
 func FromHTTP(h http.Handler) HandlerFunc {
