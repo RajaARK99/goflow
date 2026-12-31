@@ -13,7 +13,7 @@ import (
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:18090", "address")
-	kind := flag.String("kind", "goflow", "goflow, goflow-input, nethttp, chi, bunrouter, fiber, or fiber-immutable")
+	kind := flag.String("kind", "goflow", "goflow, goflow-input, nethttp, chi, echo, bunrouter, fiber, or fiber-immutable")
 	flag.Parse()
 	switch *kind {
 	case "goflow":
@@ -24,6 +24,8 @@ func main() {
 		log.Fatal(http.ListenAndServe(*addr, benchmarks.GoflowInput()))
 	case "chi":
 		log.Fatal(http.ListenAndServe(*addr, benchmarks.Chi()))
+	case "echo":
+		log.Fatal(http.ListenAndServe(*addr, benchmarks.Echo()))
 	case "bunrouter":
 		log.Fatal(http.ListenAndServe(*addr, benchmarks.Bunrouter()))
 	case "fiber", "fiber-immutable":

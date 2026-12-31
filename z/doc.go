@@ -44,6 +44,8 @@
 //   - A default must satisfy its own schema.
 //   - URL requires a host for http and https and refuses white space inside.
 //   - Case changes follow Go: "ß" has no upper case.
-//   - Refinements are synchronous. A panic in one is not recovered.
+//   - Refinements are synchronous. They may be called more than once for the
+//     same value, so they should not change anything. A panic in one is not
+//     recovered.
 //   - At most 100 issues are reported.
 package z

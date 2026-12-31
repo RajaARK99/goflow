@@ -35,6 +35,7 @@ type walker struct {
 	seen     []bool   // stack of field flags, one segment per open object
 	choices  []choice // of unions and transforms, in the order of out
 	reread   int      // bytes that were read more than once
+	depth    int      // of the direct functions, which have no path
 	found    int      // issues, also those that are not reported; 0 means that the data is valid
 }
 

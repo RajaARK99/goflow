@@ -1169,6 +1169,16 @@ Rules:
 
 Because decoding only ever sees names that were validated, the validator and the decoder cannot disagree about which member counts.
 
+**The direct path (since 0.2.0).** Most requests are valid, so that case has a path of its own. When a schema is compiled for a Go type, `z` also makes functions that check a value and store it in the struct, or check it and write it as JSON, in one pass (`z/direct.go`). They follow these rules:
+
+- **They never report an issue.** Whatever is invalid, or too rare to be worth code of its own, makes them give up. The steps above then start from the beginning, so issues have one source.
+- **They accept nothing that the walk refuses, and give the same value and the same bytes.** `FuzzDirectRead`, `FuzzDirectField`, and `FuzzDirectWrite` compare the two.
+- They use `reflect` and no `unsafe`, and no code is generated.
+- Unions, transforms, files, maps, `any`, and types with a JSON form of their own are left to the walk, but only that part of the data.
+- A nested refinement of a type that contains pointers, slices, or maps also gets its own copy from the walk, so that it cannot change the result.
+
+The price is that invalid data is read twice up to its first mistake, and that refinements can be called twice for it.
+
 **Why this is necessary (verified with Go 1.27.5):**
 
 | Input to ``struct{ Age int `json:"age"` }`` | v1 behaviour |

@@ -18,6 +18,7 @@ import (
 type Validator[T any] struct {
 	root    *compiled
 	sources *sources
+	direct  *direct // nil if all values have to be walked
 }
 
 // Compile checks the definition of s and that its values fit T. It reports
@@ -33,7 +34,11 @@ func Compile[T any](s Schema, opts ...CompileOption) (*Validator[T], error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Validator[T]{root, cfg.sources}, nil
+	v := &Validator[T]{root: root, sources: cfg.sources}
+	if !cfg.documentOnly {
+		v.direct = planDirect(root, reflect.TypeFor[T]())
+	}
+	return v, nil
 }
 
 // ParseOption changes one call of [Validator.Parse] or [Validator.Validate].
@@ -65,14 +70,19 @@ func (w *walker) release() {
 	if cap(w.out) > maxPooledBuffer {
 		return
 	}
-	w.src = scanner{}
+	w.restart()
 	clear(w.path[:cap(w.path)])
-	w.out, w.path, w.name, w.seen = w.out[:0], w.path[:0], w.name[:0], w.seen[:0]
-	w.issues, w.aborted, w.output, w.quiet, w.root, w.rootRaw, w.messages = nil, 0, false, false, nil, nil, nil
-	w.sources, w.text, w.in, w.form = nil, nil, "", false
 	clear(w.choices[:cap(w.choices)])
-	w.choices, w.reread, w.found = w.choices[:0], 0, 0
+	w.output, w.quiet, w.root, w.messages = false, false, nil, nil
+	w.sources, w.text, w.in, w.form = nil, nil, "", false
 	walkers.Put(w)
+}
+
+// restart forgets what was read, but not the options.
+func (w *walker) restart() {
+	w.src = scanner{}
+	w.out, w.path, w.name, w.seen, w.choices = w.out[:0], w.path[:0], w.name[:0], w.seen[:0], w.choices[:0]
+	w.issues, w.aborted, w.found, w.rootRaw, w.reread, w.depth = nil, 0, 0, nil, 0, 0
 }
 
 // Parse checks JSON data and decodes it. The error is an [*Error] if the data
@@ -80,9 +90,27 @@ func (w *walker) release() {
 // The result is the zero value unless the error is nil.
 func (v *Validator[T]) Parse(data []byte, opts ...ParseOption) (T, error) {
 	w := newWalker(v.sources, opts)
-	out, err := parse[T](w, v.root, data)
+	out, ok := v.readDirect(w, data)
+	var err error
+	if !ok {
+		out, err = parse[T](w, v.root, data)
+	}
 	w.release()
 	return out, err
+}
+
+// readDirect reads valid data. If it reports false, the data has to be walked.
+func (v *Validator[T]) readDirect(w *walker, data []byte) (T, bool) {
+	var zero, out T
+	if v.direct == nil {
+		return zero, false
+	}
+	w.root, w.src = v.root, scanner{data: data}
+	if v.direct.read(w, reflect.ValueOf(&out).Elem()) && w.src.end() == nil {
+		return out, true
+	}
+	w.restart()
+	return zero, false
 }
 
 func parse[T any](w *walker, root *compiled, data []byte) (T, error) {
@@ -160,6 +188,9 @@ func (v *Validator[T]) Encode(buf *bytes.Buffer, value T, opts ...ParseOption) e
 	if v.root.oneWay {
 		return errors.New("z: a schema with a transform cannot check Go values, because it works in one direction")
 	}
+	if v.writeDirect(buf, value, opts) {
+		return nil
+	}
 	start := buf.Len()
 	err := json.MarshalWrite(buf, value, jsonx.Profile)
 	if err != nil {
@@ -171,6 +202,21 @@ func (v *Validator[T]) Encode(buf *bytes.Buffer, value T, opts ...ParseOption) e
 		buf.Truncate(start)
 	}
 	return err
+}
+
+// writeDirect writes a valid value. If it reports false, nothing was written.
+func (v *Validator[T]) writeDirect(buf *bytes.Buffer, value T, opts []ParseOption) bool {
+	if v.direct == nil || v.sources != nil && len(v.sources.fields) > 0 {
+		return false // values do not have the fields that come from texts
+	}
+	w := newWalker(v.sources, opts)
+	w.root, w.output = v.root, true
+	ok := v.direct.write(w, reflect.ValueOf(value)) // not addressable, as for encoding/json
+	if ok {
+		buf.Write(w.out)
+	}
+	w.release()
+	return ok
 }
 
 func (v *Validator[T]) check(data []byte, value T, opts []ParseOption) error {

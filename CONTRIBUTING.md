@@ -27,6 +27,8 @@ goflow/                 package goflow
 │   ├── for.go          schemas from structs; for_types.go, tag.go, tag_rules.go
 │   ├── compile.go      checks a schema; bind.go compares it with a Go type
 │   ├── walk.go         checks data; walk_scalar.go, _container, _union, _refine
+│   ├── direct.go       checks and stores or writes valid data in one pass; direct_read.go,
+│   │                   direct_write.go. Leaves everything else to the walk
 │   ├── scan.go         reads JSON; decoding.go stores unions and transforms
 │   ├── validator.go    Compile, Parse, Validate, Encode
 │   ├── jsonschema.go   conversion; jsonschema_convert.go, jsonschema_rules.go
