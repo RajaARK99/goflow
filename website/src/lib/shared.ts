@@ -4,7 +4,7 @@ export const appName = "Goflow";
 export const tagline = "Write a struct. Get an API.";
 export const description =
   "A Go framework for HTTP APIs. Write a struct and its rules once. Goflow checks the input, calls your typed handler, checks the output, and writes the OpenAPI document.";
-export const version = "v0.1.0";
+export const version = "v0.2.0";
 export const installCommand = "go get github.com/RajaARK99/goflow";
 
 export const docsRoute = "/docs";

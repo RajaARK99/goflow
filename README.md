@@ -892,7 +892,18 @@ zog's own rules apply: fields are optional unless `Required`, unknown fields are
 
 ## Performance
 
-On a laptop, checking and decoding 1 KB of JSON took 1.3 times as long as `json.Unmarshal` alone. Routing was as fast as `http.ServeMux` or faster, and 1.9 to 4.1 times as fast as chi, while bunrouter was faster than Goflow. Over real connections, requests with 1 KB of JSON took about the same time with Goflow, chi, bunrouter, and plain `net/http`. [benchmarks/README.md](benchmarks/README.md) has all results and their limits.
+Requests per second over real connections, with 1 KB of JSON in and out. All of them check the input, and Goflow also checks the output:
+
+| Connections | Goflow | `net/http` | chi | Echo | bunrouter | Fiber |
+|---|---|---|---|---|---|---|
+| 1 | 4,223 | 4,298 | 4,257 | 3,938 | 3,441 | 4,999 |
+| 64 | 29,905 | 18,648 | 19,066 | 21,622 | 20,271 | 32,457 |
+| 256 | 36,952 | 22,645 | 22,946 | 22,586 | 26,409 | 34,449 |
+
+- The lead with many connections comes from Goflow's own JSON code. The others use `encoding/json` here, and would come closer with a faster library.
+- Checking and decoding 1 KB of JSON takes half as long as `json.Unmarshal` alone. As a router, Goflow is as fast as `http.ServeMux` or faster, and 1.9 to 4.1 times as fast as chi. Echo and bunrouter are faster routers.
+
+It was measured on a laptop, so trust the large differences and not the small ones. [benchmarks/README.md](benchmarks/README.md) has all results and their limits.
 
 ## Limits
 

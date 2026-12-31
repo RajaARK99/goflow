@@ -6,30 +6,25 @@ const rows = [
   {
     name: "Goflow",
     note: "input and output checked",
-    values: [4943, 26124, 30515],
+    values: [4223, 29905, 36952],
     own: true,
-  },
-  {
-    name: "Goflow",
-    note: "input checked",
-    values: [4505, 27693, 33400],
-    own: true,
-  },
-  {
-    name: "net/http",
-    note: "input checked by hand",
-    values: [4719, 24661, 32557],
-  },
-  { name: "chi", note: "input checked by hand", values: [4481, 24502, 31971] },
-  {
-    name: "bunrouter",
-    note: "input checked by hand",
-    values: [5050, 24818, 32354],
   },
   {
     name: "Fiber",
     note: "own HTTP server, not net/http",
-    values: [5742, 36600, 45022],
+    values: [4999, 32457, 34449],
+  },
+  { name: "Echo", note: "input checked by hand", values: [3938, 21622, 22586] },
+  {
+    name: "bunrouter",
+    note: "input checked by hand",
+    values: [3441, 20271, 26409],
+  },
+  { name: "chi", note: "input checked by hand", values: [4257, 19066, 22946] },
+  {
+    name: "net/http",
+    note: "input checked by hand",
+    values: [4298, 18648, 22645],
   },
 ];
 const connections = [1, 64, 256];
@@ -43,9 +38,9 @@ export function Speed() {
           Checked, and <em>still fast.</em>
         </h2>
         <p className="mt-6 leading-relaxed text-fd-muted-foreground">
-          With 1 KB of JSON in and out, Goflow is about as fast as chi,
-          bunrouter, and plain net/http. Fiber is faster, because it has an HTTP
-          server of its own.
+          Goflow checks your JSON while it reads it. With many connections it
+          keeps up with Fiber, on plain net/http. The others use Go&apos;s own
+          JSON package here.
         </p>
         <Link
           href="/docs/reference/performance"
