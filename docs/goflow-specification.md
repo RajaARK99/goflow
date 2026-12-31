@@ -2195,50 +2195,7 @@ The repository is [github.com/RajaARK99/goflow](https://github.com/RajaARK99/gof
 
 The module path is case-sensitive: `go.mod` and every import must spell `RajaARK99` exactly so. The repository was private on 2026-12-31. While it is, users need read access and `GOPRIVATE=github.com/RajaARK99/*`.
 
-```text
-goflow/
-├── go.mod                    # module github.com/RajaARK99/goflow, go 1.27, no requirements
-├── LICENSE                   # MIT
-├── README.md
-├── CHANGELOG.md
-├── doc.go
-├── router.go                 # Router, RouteGroup, RouteOption
-├── options.go
-├── finalize.go
-├── run.go                    # Router.Run
-├── procedure.go              # ProcedureBuilder, Endpoint, None
-├── middleware.go             # Middleware, FromHTTP, WrapHTTP
-├── context.go                # Context, Key
-├── response.go               # response writer wrapper
-├── errors.go                 # Error, Issue, resolution, envelope
-├── codec.go                  # JSON encoding and decoding
-├── z/                        # schema library, usable on its own
-├── stream.go                 # server-sent events, JSON lines
-├── form.go, body.go          # forms, files, limits of bodies
-├── cookie.go, static.go
-├── cors.go                   # WithCORS
-├── auth/                     # bearer tokens, basic, API keys, cookies
-├── middleware/               # request ID, compression, rate limit, timeout
-├── external.go               # ExternalSchema boundary
-├── output.go                 # Check, ToHeader, Responses
-├── openapi.go                # OpenAPIConfig, endpoint
-├── *_test.go                 # beside the code they test
-├── example_test.go
-├── internal/
-│   ├── route/                # pattern parser, tree, reference matcher for tests
-│   ├── jsonx/                # JSON settings shared by goflow and z
-│   └── openapi/              # document model and generator
-├── adapters/
-│   ├── jwt/                  # separate module
-│   ├── otel/                 # separate module
-│   ├── websocket/            # separate module
-│   └── zog/                  # separate module
-├── benchmarks/               # separate module; bunrouter and Fiber live here
-├── conformance/              # separate module; JSON Schema validator for OA-1 and OA-11
-├── examples/                 # separate module; programs from this specification
-└── docs/
-    └── goflow-specification.md
-```
+[CONTRIBUTING.md](../CONTRIBUTING.md#structure) shows the structure as it is.
 
 - The framework is one package and the schema library another. `z` does not import `goflow`. There is no `pkg/` directory; for a library it adds nothing.
 - Dependencies point one way: `goflow` → `z`, `route`, `openapi`. `z` and `route` do not know about HTTP handlers.
