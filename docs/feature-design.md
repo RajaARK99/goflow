@@ -1,6 +1,6 @@
 # Design: remaining features for v0.1.0
 
-Status: **approved on 2026-12-31.** Stage 1 is built; the text describes it as built. For the other stages, API names are proposals.
+Status: **approved on 2026-12-31.** Stages 1 and 2 are built; the text describes them as built. For the other stages, API names are proposals.
 
 ## 1. Rules for every feature
 
@@ -80,7 +80,10 @@ getUser := goflow.Procedure().
 	})
 ```
 
-- `auth.APIKey` (header, query, or cookie) and `auth.Basic` work the same way. A group accepts a scheme too, with `users.Require()`.
+- `auth.HeaderKey`, `auth.Cookie`, and `auth.Basic` work the same way, and `auth.AnyOf` accepts any of several. A key in the query string is not supported, because addresses end up in logs. A group accepts a scheme with `group.Auth(users)`.
+- `users.Optional()` also accepts requests without credentials. Wrong ones are still refused.
+- Roles are left to the application, in middleware or a check on the input.
+- Cookies and Basic are sent by browsers on their own, so requests that may change something are refused if they come from another website, unless `WithCORS` allows it.
 - Fixed keys are compared in constant time.
 - `adapters/jwt` checks JSON Web Tokens: a fixed list of algorithms bound to the type of the key, `exp`, `nbf`, `iss`, and `aud`, at most 8 KB per token, and keys from a JWKS address. **The library `golang-jwt/jwt` does the cryptographic part.** Writing that ourselves would be a risk without a benefit.
 - OAuth 2.0 flows can be described in OpenAPI. Goflow checks the tokens, but is not a login server. Sessions and password storage are not included.
@@ -194,7 +197,7 @@ Measured on 2026-12-31 on the development laptop (8 threads, Windows, Go 1.27.5)
 | **A new gzip compressor per response** | 1.08 MB of memory and 124 µs for 1 KB | Reuse compressors: 8 µs and almost no memory |
 | **Compressing small or large responses** | 200 B: 5 µs to save 43 %. 100 KB: 234 µs at level 1, 428 µs at level 5, for 14.9 % and 13.7 % of the size | Nothing below 1 KB. Level 1 by default |
 | **Memory held by reused compressors** | About 1 MB each | The pool is emptied by the garbage collector; the number working at once is limited to twice the processors, and further responses are sent uncompressed |
-| **Checking a signed token on every request** | HS256 0.75 µs; RS256 29 µs; EdDSA 50 µs; ES256 78 µs | Remember checked tokens by their SHA-256 hash, for at most one minute and never past `exp`, at most 10,000. It can be switched off |
+| **Checking a signed token on every request** | HS256 0.75 µs; RS256 29 µs; EdDSA 50 µs; ES256 78 µs | Remember checked tokens by their SHA-256 hash, for at most one minute and never past `exp`, at most 10,000. It can be switched off. Built: 0.3 µs instead of 100 µs for ES256 |
 | **Fetching JWKS keys during requests** | Not measured; a network round trip | Refresh in the background, one fetch at a time, and a limit for unknown key names |
 | **One lock for all rate limits** | 132 ns with 8 threads | 64 separate parts: 27 ns |
 | **Memory of the rate limiter** under many addresses | – | Expired entries are removed little by little; a fixed maximum of keys; IPv6 counts per /64 network |

@@ -199,7 +199,7 @@ func TestOpenAPIErrors(t *testing.T) {
 		"endpoint path": {cfg: func(c *goflow.OpenAPIConfig) { c.Path = "openapi" }, want: "openapi"},
 		"oauth2": {cfg: func(c *goflow.OpenAPIConfig) {
 			c.SecuritySchemes = map[string]goflow.SecurityScheme{"o": {Type: "oauth2"}}
-		}, want: "oauth2"},
+		}, want: "Flows"},
 		"scheme type": {cfg: func(c *goflow.OpenAPIConfig) { c.SecuritySchemes = map[string]goflow.SecurityScheme{"o": {Type: "zz"}} }, want: "zz"},
 		"apiKey": {cfg: func(c *goflow.OpenAPIConfig) {
 			c.SecuritySchemes = map[string]goflow.SecurityScheme{"o": {Type: "apiKey"}}

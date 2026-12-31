@@ -37,6 +37,7 @@ type RouteGroup struct {
 	parent *RouteGroup
 	prefix string
 	mw     []Middleware
+	auth   []Authentication
 }
 
 type registration struct {

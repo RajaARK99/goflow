@@ -20,7 +20,7 @@ var CreateTaskSchema = z.For(func(t *CreateTask, r *z.Rules) {
 
 ## Contents
 
-[Install](#install) · [Quick start](#quick-start) · [Routes](#routes) · [Running](#running) · [Middleware](#middleware) · [Procedures](#procedures) · [Schemas](#schemas) · [Errors](#errors) · [OpenAPI](#openapi) · [Testing](#testing) · [Options](#options) · [net/http and zog](#nethttp-and-zog) · [Performance](#performance) · [Limits](#limits) · [Examples](#examples) · [Development](#development)
+[Install](#install) · [Quick start](#quick-start) · [Routes](#routes) · [Running](#running) · [Middleware](#middleware) · [Authentication](#authentication) · [Procedures](#procedures) · [Schemas](#schemas) · [Errors](#errors) · [OpenAPI](#openapi) · [Testing](#testing) · [Options](#options) · [net/http and zog](#nethttp-and-zog) · [Performance](#performance) · [Limits](#limits) · [Examples](#examples) · [Development](#development)
 
 ## Install
 
@@ -263,6 +263,60 @@ api.Use(
 | `middleware.Timeout` | Ends the context after a time, which becomes a 503 | Handlers must pass `ctx.Context()` to whatever takes long |
 
 Goflow logs failed requests with a status below 500 at the debug level only. A value stored under a key can add to the log with a method `LogAttr() slog.Attr`.
+
+## Authentication
+
+A scheme from `goflow/auth` checks who sends a request, gives the handler the result with its type, and documents itself:
+
+```go
+var users = auth.Bearer("bearerAuth", func(ctx context.Context, token string) (User, error) {
+	user, ok := verify(token)
+	if !ok {
+		return User{}, auth.ErrInvalid
+	}
+	return user, nil
+})
+```
+
+```go
+var profile = goflow.Procedure().
+	Auth(users). // checks the token and documents it
+	Handler(func(ctx *goflow.Context, _ goflow.None) (User, error) {
+		return users.Principal(ctx), nil
+	})
+```
+
+| Scheme | Credentials |
+|---|---|
+| `auth.Bearer` | `Authorization: Bearer <token>` |
+| `auth.HeaderKey` | A key in a header such as `X-API-Key`; `auth.Keys` checks a fixed set |
+| `auth.Cookie` | A cookie, such as a session ID |
+| `auth.Basic` | Name and password |
+| `auth.AnyOf(a, b)` | Any of several schemes |
+
+- Return `auth.ErrInvalid` for wrong credentials, which is a 401. Any other error is handled like one of a handler, so a failing database does not look like a wrong password.
+- `users.Optional()` also accepts requests without credentials. Use `users.Lookup(ctx)` in the handler.
+- `group.Auth(users)` protects a whole group.
+- Browsers send cookies even if another website causes the request. With `auth.Cookie` and `auth.Basic`, such requests are refused if they may change something, unless `WithCORS` allows the website. `GET` requests must therefore never change anything.
+- Goflow has no roles. [`examples/auth`](examples/auth/main.go) shows routes for administrators, optional login, and how to create a token.
+
+JSON Web Tokens have a module of their own:
+
+```sh
+go get github.com/RajaARK99/goflow/adapters/jwt
+```
+
+```go
+var staff = jwtauth.Bearer("staff", jwtauth.Config{
+	JWKSURL:  "https://login.example.com/.well-known/jwks.json",
+	Issuer:   "https://login.example.com/",
+	Audience: "https://api.example.com",
+}, func(ctx context.Context, c jwtauth.Claims) (User, error) {
+	return User{ID: c.Subject}, nil
+})
+```
+
+It fetches the keys of the provider, and remembers a valid token for up to a minute, because checking a signature takes longer than a small request.
 
 ## Procedures
 
@@ -527,9 +581,6 @@ api := goflow.New(goflow.WithOpenAPI(goflow.OpenAPIConfig{
 	Path:    "/openapi.json",
 	Title:   "Users API",
 	Version: "1.0.0",
-	SecuritySchemes: map[string]goflow.SecurityScheme{
-		"bearerAuth": {Type: "http", Scheme: "bearer"},
-	},
 }))
 ```
 
@@ -538,14 +589,13 @@ signup := goflow.Procedure().
 	Summary("Create an account").
 	Tags("accounts").
 	OperationID("signup").
-	Security("bearerAuth").
 	Input(SignupSchema.Meta(z.Meta{ID: "Signup"})). // an ID makes it a shared component
 	Handler(func(ctx *goflow.Context, in Signup) (goflow.None, error) {
 		return goflow.None{}, nil
 	})
 ```
 
-- `Security` is documentation. Check credentials with middleware.
+- `Auth` documents itself. `Security` only documents, for authentication that happens elsewhere, such as in a gateway.
 - What the document cannot express, such as a `Refine` rule, is listed by `api.Diagnostics()`. `Strict: true` makes it an error.
 - `goflow.Hidden()` leaves a route out.
 - To show the document in Scalar or Swagger UI, copy a page from [`examples/docsui`](examples/docsui).
@@ -623,7 +673,6 @@ On a laptop, checking and decoding 1 KB of JSON took about 1.5 times as long as 
 
 - No unions, tuples, or schemas that change the type of a value.
 - No file uploads, streaming helpers, or WebSockets. Handlers and middleware for `net/http` can fill these gaps.
-- OAuth 2.0 flows cannot be described in the OpenAPI document.
 - It does not build with `GOEXPERIMENT=nojsonv2`.
 
 ## Examples
@@ -633,7 +682,8 @@ Start one with `go run ./<name>` in the directory [`examples`](examples).
 | Example | Shows |
 |---|---|
 | [`quickstart`](examples/quickstart) | The program above, with a test |
-| [`users`](examples/users) | A complete API: authentication, errors, OpenAPI, and tests |
+| [`users`](examples/users) | A complete API: bearer tokens, errors, OpenAPI, and tests |
+| [`auth`](examples/auth) | Login with JSON Web Tokens, optional login, and routes for administrators |
 | [`messages`](examples/messages) | Custom messages and a rule about two fields |
 | [`advanced`](examples/advanced) | Dates, nullable fields, and recursive schemas |
 | [`interop`](examples/interop) | Existing `net/http` handlers and middleware |
