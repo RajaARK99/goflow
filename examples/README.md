@@ -5,7 +5,7 @@ Start one with `go run ./<name>` in this directory.
 | Example | Shows |
 |---|---|
 | [`quickstart`](quickstart) | A small API in one file: two routes, validation, errors, OpenAPI, and a test |
-| [`users`](users) | A complete API: typed procedures, authentication, errors, OpenAPI, graceful shutdown, and tests |
+| [`users`](users) | A complete API: typed procedures, authentication, errors, OpenAPI, and tests |
 | [`messages`](messages) | Schemas made from structs, custom validation messages, and a rule about two fields |
 | [`advanced`](advanced) | Dates, nullable fields, and recursive schemas |
 | [`interop`](interop) | Goflow together with existing `net/http` handlers and middleware |

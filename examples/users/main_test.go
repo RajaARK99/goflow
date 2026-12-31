@@ -10,8 +10,8 @@ import (
 // This is how an application tests its API: without a network, through the
 // same router that serves it.
 func TestAPI(t *testing.T) {
-	api, err := newAPI(newMemoryStore(), slog.New(slog.DiscardHandler))
-	if err != nil {
+	api := newAPI(newMemoryStore(), slog.New(slog.DiscardHandler))
+	if err := api.Finalize(); err != nil {
 		t.Fatal(err) // conflicts, and schemas that do not fit their types
 	}
 	for _, tt := range []struct {

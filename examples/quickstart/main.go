@@ -78,10 +78,8 @@ func newAPI() *goflow.Router {
 }
 
 func main() {
-	api := newAPI()
-	// Reports every mistake in routes and schemas before the server starts.
-	if err := api.Finalize(); err != nil {
+	// Checks all routes and schemas, serves, and stops cleanly on Ctrl+C.
+	if err := newAPI().Run(":8080"); err != nil {
 		log.Fatal(err)
 	}
-	log.Fatal(http.ListenAndServe(":8080", api))
 }

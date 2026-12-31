@@ -1,16 +1,15 @@
 // Package goflow is a server-side HTTP API framework built on net/http.
 //
-// A [Router] is an [http.Handler]. Register routes on it, call
-// [Router.Finalize] to compile and check them, and serve it:
+// A [Router] is an [http.Handler]. Register routes on it, and call
+// [Router.Run], which checks them and starts the server:
 //
 //	api := goflow.New()
 //	api.GET("/health", func(ctx *goflow.Context) error {
 //		return ctx.JSON(http.StatusOK, map[string]string{"status": "ok"})
 //	})
-//	if err := api.Finalize(); err != nil {
+//	if err := api.Run(":8080"); err != nil {
 //		log.Fatal(err)
 //	}
-//	log.Fatal(http.ListenAndServe(":8080", api))
 //
 // A procedure adds typed input and output with schemas of the package z:
 //

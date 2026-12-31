@@ -58,9 +58,10 @@ func (t *table) tree(method string) *route.Tree[compiled] {
 // Finalize compiles and checks the router, and freezes it. All problems are
 // reported in one error. Later calls return the same result.
 //
-// The first request finalizes the router if nothing else did. Call Finalize
-// before serving anyway, so that a mistake stops the program at startup
-// instead of turning every response into a 500.
+// [Router.Run] calls it. Call it yourself in tests and before serving in any
+// other way, so that a mistake stops the program at startup. Otherwise the
+// first request finalizes the router, and a mistake turns every response into
+// a 500.
 func (r *Router) Finalize() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

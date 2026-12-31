@@ -20,7 +20,7 @@ var CreateTaskSchema = z.For(func(t *CreateTask, r *z.Rules) {
 
 ## Contents
 
-[Install](#install) · [Quick start](#quick-start) · [Routes](#routes) · [Middleware](#middleware) · [Procedures](#procedures) · [Schemas](#schemas) · [Errors](#errors) · [OpenAPI](#openapi) · [Testing](#testing) · [Options](#options) · [net/http and zog](#nethttp-and-zog) · [Performance](#performance) · [Limits](#limits) · [Examples](#examples) · [Development](#development)
+[Install](#install) · [Quick start](#quick-start) · [Routes](#routes) · [Running](#running) · [Middleware](#middleware) · [Procedures](#procedures) · [Schemas](#schemas) · [Errors](#errors) · [OpenAPI](#openapi) · [Testing](#testing) · [Options](#options) · [net/http and zog](#nethttp-and-zog) · [Performance](#performance) · [Limits](#limits) · [Examples](#examples) · [Development](#development)
 
 ## Install
 
@@ -115,12 +115,10 @@ func newAPI() *goflow.Router {
 }
 
 func main() {
-	api := newAPI()
-	// Reports every mistake in routes and schemas before the server starts.
-	if err := api.Finalize(); err != nil {
+	// Checks all routes and schemas, serves, and stops cleanly on Ctrl+C.
+	if err := newAPI().Run(":8080"); err != nil {
 		log.Fatal(err)
 	}
-	log.Fatal(http.ListenAndServe(":8080", api))
 }
 ```
 
@@ -164,7 +162,6 @@ api.Handle("PURGE", "/cache", hello, goflow.Hidden()) // not in the OpenAPI docu
 - `:name` matches one path segment, and a final `*name` matches the rest.
 - Static segments win over parameters, and parameters over wildcards. The order of registration does not matter.
 - `GET` routes also answer `HEAD`. `OPTIONS` and 405 responses are automatic.
-- Call `Finalize` before serving. It checks all routes and schemas, and the router cannot be changed afterwards.
 
 A plain handler receives a `*goflow.Context` and returns an error:
 
@@ -175,6 +172,32 @@ A plain handler receives a `*goflow.Context` and returns an error:
 | `ctx.Request()`, `ctx.Context()` | `ctx.Writer()` |
 
 A `Context` is only valid until the handler returns. Pass `ctx.Context()` to databases and goroutines.
+
+## Running
+
+`api.Run(":8080")` does three things:
+
+1. It checks all routes and schemas. If there are mistakes, it returns them all and does not start.
+2. It serves requests. Clients that are slow to send a request header, and idle connections, are cut off.
+3. On Ctrl+C or `SIGTERM` it stops accepting requests, gives running ones 10 seconds to finish, and returns nil.
+
+For HTTPS or your own time limits, call `Finalize`, which makes the same checks, and use any `http.Server`:
+
+```go
+if err := api.Finalize(); err != nil {
+	return err
+}
+server := &http.Server{
+	Addr:              ":8443",
+	Handler:           api,
+	ReadHeaderTimeout: 5 * time.Second,
+	ReadTimeout:       15 * time.Second,
+	WriteTimeout:      30 * time.Second,
+}
+return server.ListenAndServeTLS("cert.pem", "key.pem")
+```
+
+Routes cannot be added after either call.
 
 ## Middleware
 
@@ -540,8 +563,6 @@ func TestCreateTask(t *testing.T) {
 | `MaxBodyBytes(n)` | Changes the body limit |
 | `Hidden()` | Leaves the route out of the OpenAPI document |
 
-Set timeouts on `http.Server`, as [`examples/users`](examples/users/main.go) does.
-
 ## net/http and zog
 
 ```go
@@ -586,7 +607,7 @@ Start one with `go run ./<name>` in the directory [`examples`](examples).
 | Example | Shows |
 |---|---|
 | [`quickstart`](examples/quickstart) | The program above, with a test |
-| [`users`](examples/users) | A complete API: authentication, errors, OpenAPI, graceful shutdown, and tests |
+| [`users`](examples/users) | A complete API: authentication, errors, OpenAPI, and tests |
 | [`messages`](examples/messages) | Custom messages and a rule about two fields |
 | [`advanced`](examples/advanced) | Dates, nullable fields, and recursive schemas |
 | [`interop`](examples/interop) | Existing `net/http` handlers and middleware |

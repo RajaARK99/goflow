@@ -2,7 +2,6 @@ package main
 
 import (
 	"log"
-	"net/http"
 
 	z "github.com/Oudwins/zog"
 
@@ -33,8 +32,7 @@ var signup = goflow.Procedure().
 func main() {
 	api := goflow.New()
 	api.POST("/signup", signup)
-	if err := api.Finalize(); err != nil {
+	if err := api.Run(":8080"); err != nil {
 		log.Fatal(err)
 	}
-	log.Fatal(http.ListenAndServe(":8080", api))
 }

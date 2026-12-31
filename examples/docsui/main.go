@@ -21,8 +21,7 @@ func main() {
 		return ctx.Bytes(http.StatusOK, "text/html; charset=utf-8", referencePage)
 	}, goflow.Hidden())
 
-	if err := api.Finalize(); err != nil {
+	if err := api.Run(":8080"); err != nil {
 		log.Fatal(err)
 	}
-	log.Fatal(http.ListenAndServe(":8080", api))
 }
