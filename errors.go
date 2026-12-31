@@ -147,7 +147,8 @@ func (c *Context) recovered(v any) {
 
 // resolve decides what the client is told about err.
 func (c *Context) resolve(err error) *Error {
-	if errors.Is(c.orig.Context().Err(), context.Canceled) {
+	// A body that is too slow also ends the context, but the client is there.
+	if errors.Is(c.orig.Context().Err(), context.Canceled) && !errors.Is(err, errBodyTimeout) {
 		return errClientGone
 	}
 	if errors.Is(err, context.DeadlineExceeded) && errors.Is(c.Context().Err(), context.DeadlineExceeded) {

@@ -3,6 +3,7 @@ package goflow
 import (
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/RajaARK99/goflow/z"
 )
@@ -21,6 +22,8 @@ type config struct {
 	messages     func(*Context, z.Issue) string
 	openAPI      *OpenAPIConfig
 	cors         *cors
+	uploadMemory int64
+	bodyTimeout  time.Duration
 	registerErrs []error
 }
 

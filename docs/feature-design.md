@@ -1,6 +1,6 @@
 # Design: remaining features for v0.1.0
 
-Status: **approved on 2026-12-31.** Stages 1 to 3 are built; the text describes them as built. For the other stages, API names are proposals.
+Status: **approved on 2026-12-31.** Stages 1 to 4 are built; the text describes them as built. For the other stages, API names are proposals.
 
 ## 1. Rules for every feature
 
@@ -132,9 +132,9 @@ Name string `json:"name" z:"trim, min=2 'Name is too short', max=100"`
 
 ```go
 type UploadAvatar struct {
-	UserID int64        `json:"userId"`
-	Title  string       `json:"title"`
-	Avatar *goflow.File `json:"avatar"`
+	UserID int64       `json:"userId"`
+	Title  string      `json:"title"`
+	Avatar goflow.File `json:"avatar"`
 }
 
 upload := goflow.Procedure().
@@ -148,8 +148,8 @@ upload := goflow.Procedure().
 - Files over 1 MB in one request go to temporary files, which are removed after the handler. Limits: size per file, 32 MB per request, 100 parts, 1 MB of text.
 - Very large files: `ctx.Parts()` gives the parts one after another without storing them.
 - **Cross-site requests.** Procedures only accept JSON today, which stops other websites from sending requests with a user's cookies. Forms do not have this protection. Procedures with a form therefore always use `http.CrossOriginProtection` of the standard library.
-- Cookies: `goflow.FromCookie("session", "sid")` as an input source, and `ctx.SetCookie`, which sets `HttpOnly`, `Secure`, and `SameSite=Lax` unless told otherwise.
-- Static files: `api.Static("/assets", fsys)`, without directory listings and hidden files, with an optional fallback page for single-page applications.
+- Cookies: `goflow.FromCookie("session", "sid")` as an input source, and `ctx.SetCookie(name, value, options)`, which sets `HttpOnly`, `Secure`, and `SameSite=Lax` unless told otherwise.
+- Static files: `api.Static("/assets", fsys, options)`, without directory listings and hidden files, with an optional fallback page for single-page applications.
 
 ## 6. Streams
 
@@ -185,7 +185,7 @@ watch := goflow.Procedure().
 | Several success responses | `.Responses(goflow.On[User](200, UserSchema), goflow.On[Job](202, JobSchema))`. The handler returns an interface or `any`, and the Go type of the value selects the response. An unknown type is a 500 |
 | Tracing and metrics | `otel.Middleware()`: one span per request and the standard HTTP metrics. Labels use the route pattern, never the path, because every new value costs memory in the metrics system |
 | OpenAPI 3.1 | `OpenAPIConfig.SpecVersion: "3.1"`, because many tools do not read 3.2 yet |
-| Slow request bodies | `goflow.WithBodyTimeout(d)`, 30 seconds by default, closes the gap that `Run` has today. Streams and large uploads can change it |
+| Slow request bodies | `goflow.WithBodyTimeout(d)`, 30 seconds by default, closes the gap that `Run` has today. A large body may take longer if it arrives with 16 KB per second |
 
 **Client code.** I advise against a generator of our own. TypeScript generators for OpenAPI already exist, and a second one would be a project as large as Goflow. OpenAPI 3.1 output makes them usable. An example will show one.
 

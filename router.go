@@ -83,7 +83,7 @@ func MaxBodyBytes(n int64) RouteOption {
 
 // New creates a router. Invalid options are reported by [Router.Finalize].
 func New(opts ...Option) *Router {
-	r := &Router{cfg: config{maxBody: defaultMaxBody, logger: slog.Default()}}
+	r := &Router{cfg: config{maxBody: defaultMaxBody, uploadMemory: defaultUploadMemory, bodyTimeout: defaultBodyTimeout, logger: slog.Default()}}
 	r.RouteGroup.router = r
 	for _, opt := range opts {
 		opt(&r.cfg)

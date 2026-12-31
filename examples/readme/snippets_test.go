@@ -127,6 +127,22 @@ func TestSnippets(t *testing.T) {
 	if _, err := standalone([]byte(`{"name":"A","password":"12345678","confirm":"12345678"}`)); err == nil {
 		t.Error("the short name was accepted")
 	}
+	uploads := goflow.New()
+	files(uploads)
+	uploads.GET("/sign-in", func(ctx *goflow.Context) error { return signIn(ctx, "1") })
+	avatars = t.TempDir()
+	form := "--b\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nMe\r\n--b\r\nContent-Disposition: form-data; name=\"avatar\"; filename=\"a\"\r\n\r\n\x89PNG\r\n\x1a\n\r\n--b--\r\n"
+	r := httptest.NewRequest("POST", "/users/7/avatar", strings.NewReader(form))
+	r.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+	w := httptest.NewRecorder()
+	uploads.ServeHTTP(w, r)
+	if _, err := os.Stat(filepath.Join(avatars, "7")); w.Code != 204 || err != nil {
+		t.Errorf("%d %s, %v", w.Code, w.Body, err)
+	}
+	w = httptest.NewRecorder()
+	if uploads.ServeHTTP(w, httptest.NewRequest("GET", "/sign-in", nil)); !strings.Contains(w.Header().Get("Set-Cookie"), "HttpOnly") {
+		t.Errorf("%v", w.Header())
+	}
 	purchases, err := z.Compile[Purchase](PurchaseSchema)
 	if err != nil {
 		t.Fatal(err)

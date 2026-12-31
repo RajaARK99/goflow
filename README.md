@@ -20,7 +20,7 @@ var CreateTaskSchema = z.For(func(t *CreateTask, r *z.Rules) {
 
 ## Contents
 
-[Install](#install) · [Quick start](#quick-start) · [Routes](#routes) · [Running](#running) · [Middleware](#middleware) · [Authentication](#authentication) · [Procedures](#procedures) · [Schemas](#schemas) · [Errors](#errors) · [OpenAPI](#openapi) · [Testing](#testing) · [Options](#options) · [net/http and zog](#nethttp-and-zog) · [Performance](#performance) · [Limits](#limits) · [Examples](#examples) · [Development](#development)
+[Install](#install) · [Quick start](#quick-start) · [Routes](#routes) · [Running](#running) · [Middleware](#middleware) · [Authentication](#authentication) · [Procedures](#procedures) · [Forms, files, and cookies](#forms-files-and-cookies) · [Schemas](#schemas) · [Errors](#errors) · [OpenAPI](#openapi) · [Testing](#testing) · [Options](#options) · [net/http and zog](#nethttp-and-zog) · [Performance](#performance) · [Limits](#limits) · [Examples](#examples) · [Development](#development)
 
 ## Install
 
@@ -178,7 +178,7 @@ A `Context` is only valid until the handler returns. Pass `ctx.Context()` to dat
 `api.Run(":8080")` does three things:
 
 1. It checks all routes and schemas. If there are mistakes, it returns them all and does not start.
-2. It serves requests. Clients that are slow to send a request header, and idle connections, are cut off.
+2. It serves requests. Clients that are slow to send a request, and idle connections, are cut off.
 3. On Ctrl+C or `SIGTERM` it stops accepting requests, gives running ones 10 seconds to finish, and returns nil.
 
 For HTTPS or your own time limits, call `Finalize`, which makes the same checks, and use any `http.Server`:
@@ -359,6 +359,8 @@ Every top-level input field has one source:
 | Query | other fields of `GET`, `HEAD`, and `DELETE` |
 | JSON body | other fields of all other methods |
 | Header | fields named with `goflow.FromHeader("field", "Header-Name")` |
+| Cookie | fields named with `goflow.FromCookie("field", "cookie")` |
+| Form | other fields of the body with `goflow.Multipart()` or `goflow.Form()` |
 
 `FromPath`, `FromQuery`, and `FromBody` override the source. Text from the path, query, and headers is converted to the type of the field.
 
@@ -374,6 +376,47 @@ var ping = goflow.Procedure().Handler(
 	func(ctx *goflow.Context, _ goflow.None) (goflow.None, error) {
 		return goflow.None{}, nil // 204 No Content
 	})
+```
+
+## Forms, files, and cookies
+
+`goflow.Multipart()` reads the body from a form that can contain files, and `goflow.Form()` from an ordinary HTML form. The schema works as usual:
+
+```go
+type UploadAvatar struct {
+	UserID int64       `json:"userId"`
+	Title  string      `json:"title"`
+	Avatar goflow.File `json:"avatar"`
+}
+
+var uploadAvatar = goflow.Procedure().
+	Input(z.For(func(in *UploadAvatar, r *z.Rules) {
+		r.String(&in.Title).Max(100)
+		r.Field(&in.Avatar, z.File().Max(5<<20).Types("image/png", "image/jpeg"))
+	}), goflow.Multipart()).
+	Handler(func(ctx *goflow.Context, in UploadAvatar) (goflow.None, error) {
+		path := filepath.Join(avatars, strconv.FormatInt(in.UserID, 10)) // not from in.Avatar.Name
+		return goflow.None{}, in.Avatar.SaveTo(path)
+	})
+```
+
+- `goflow.File` is a file, `*goflow.File` one that may be missing, and `[]goflow.File` several.
+- The type of a file is found from its first bytes, not from what the client claims. It cannot be more precise than those bytes: a Word document is an `application/zip`.
+- Use `Open` to read a file or send it elsewhere, before the handler returns. Never build a path from `File.Name`.
+- A request may have 32 MiB, 100 fields and files, and 1 MiB of text. `goflow.MaxBodyBytes` changes the first. Files over 1 MiB in total are kept on disk until the handler returns; `goflow.WithUploadMemory` changes that.
+- For uploads too large to be kept, `ctx.Parts()` gives one part after another.
+- Forms of other websites are refused, because browsers send them with the cookies of the user.
+
+Cookies are set with safe attributes: not readable by scripts, only over HTTPS, and not sent with most requests of other websites:
+
+```go
+return ctx.SetCookie("sid", sessionID, goflow.CookieOptions{MaxAge: 24 * time.Hour})
+```
+
+`Static` serves files, for example from an `embed.FS` or a directory, without listing directories or showing files that start with a dot. `Fallback: "index.html"` suits applications that do their routing in the browser:
+
+```go
+api.Static("/", os.DirFS("public"), goflow.StaticOptions{})
 ```
 
 ## Schemas
@@ -472,6 +515,7 @@ var NewAccountSchema = z.For[NewAccount]()
 | `z.Email()`, `z.URL()`, `z.UUID()`, `z.IPv4()`, `z.IPv6()`, `z.Base64()`, `z.ISODate()`, `z.ISOTime()`, `z.ISODateTime()`, `z.ISODateTimeOffset()` | those of `z.String()` |
 | `z.Int()`, `z.Int32()`, `z.Int64()`, `z.Number()` | `Min`, `Max`, `Gt`, `Lt`, `Positive`, `Negative`, `Nonnegative`, `Nonpositive`, `MultipleOf` |
 | `z.Bool()`, `z.Enum(values)`, `z.Literal(value)`, `z.Any()` | – |
+| `z.File()` | `Min`, `Max`, `Types` |
 | `z.Array(item)` | `Min`, `Max`, `Length`, `Nonempty` |
 | `z.Record(key, value)` | – |
 | objects | `Strip`, `Loose`, `Strict`, `Extend`, `Pick`, `Omit`, `Partial` |
@@ -702,6 +746,8 @@ func TestCreateTask(t *testing.T) {
 | `WithOpenAPI(cfg)` | Generates the OpenAPI document |
 | `WithLogger(l)` | Sets the `*slog.Logger`; the default is `slog.Default()` |
 | `WithMaxBodyBytes(n)` | Limits request bodies; the default is 1 MiB |
+| `WithBodyTimeout(d)` | Limits the time for a request body; the default is 30 seconds, and more for large bodies that keep arriving |
+| `WithUploadMemory(n)` | Limits the memory for files; the default is 1 MiB |
 | `WithMessages(fn)` | Translates validation messages per request |
 | `WithErrorMapper(fn)` | Turns application errors into client errors |
 | `WithErrorHandler(fn)` | Replaces the format of error responses |
@@ -745,7 +791,7 @@ On a laptop, checking and decoding 1 KB of JSON took about 1.5 times as long as 
 
 ## Limits
 
-- No file uploads, streaming helpers, or WebSockets. Handlers and middleware for `net/http` can fill these gaps.
+- No streaming helpers or WebSockets. Handlers and middleware for `net/http` can fill these gaps.
 - It does not build with `GOEXPERIMENT=nojsonv2`.
 
 ## Examples

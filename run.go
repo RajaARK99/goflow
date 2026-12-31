@@ -33,9 +33,9 @@ const (
 // stops the program at once.
 //
 // A client has 5 seconds to send the header of a request, and an idle
-// connection is closed after 60 seconds. There is no limit for bodies and
-// responses, because it would also end long downloads and streams. For other
-// limits or HTTPS, call [Router.Finalize] and use an [http.Server].
+// connection is closed after 60 seconds. [WithBodyTimeout] limits the time for
+// the body. There is no limit for responses, because it would also end long
+// downloads and streams. For other limits or HTTPS, call [Router.Finalize] and use an [http.Server].
 func (r *Router) Run(addr string) error {
 	if err := r.Finalize(); err != nil {
 		return err

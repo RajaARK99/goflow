@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"iter"
 	"slices"
 )
 
@@ -17,6 +18,11 @@ type TextField struct {
 
 	Multiple bool // the key may be repeated, which fills an array
 	Required bool // always supplied, so the field must not be optional
+	// Form means that the values come from an HTML form. The source may be a
+	// [FileSource], "on" is true, because that is what a checked box sends, and
+	// an empty text is an absent value for all types other than text, because
+	// that is what an empty input sends.
+	Form bool
 }
 
 // TextSource supplies the values of text fields for one call of Parse.
@@ -24,9 +30,38 @@ type TextSource interface {
 	// Text returns the values of the text field with index i, or nil if it is
 	// absent.
 	Text(i int) []string
-	// ExtraKeys returns keys that belong to no field, and their Issue.In. They
+	// ExtraKeys returns keys that belong to no field, by their Issue.In. They
 	// are rejected unless the object is Loose or Strip.
-	ExtraKeys() (in string, keys []string)
+	ExtraKeys() iter.Seq2[string, []string]
+}
+
+// FileSource is a [TextSource] that also supplies files.
+type FileSource interface {
+	TextSource
+	// Files returns the files of the text field with index i, or nil if there
+	// are none.
+	Files(i int) []Upload
+}
+
+// fieldText returns what the source has for text field k, whose schema is n.
+func (w *walker) fieldText(n *compiled, k int) (files []Upload, values []string) {
+	w.form = w.sources.fields[k].Form
+	if s, ok := w.text.(FileSource); ok && w.form {
+		files = s.Files(k)
+	}
+	if files != nil {
+		return files, nil
+	}
+	values = w.text.Text(k)
+	if w.form && len(values) == 1 && values[0] == "" {
+		if n = n.value(); n.kind == kindArray {
+			n = n.item.value()
+		}
+		if n.kind != kindString && n.kind != kindAny {
+			return nil, nil
+		}
+	}
+	return nil, values
 }
 
 // CompileOption changes how [Compile] connects a schema to a type.
@@ -172,6 +207,9 @@ func (w *walker) textScalar(n *compiled, s string) {
 		}
 		w.number(n, []byte(s))
 	case kindBool:
+		if w.form && s == "on" {
+			s = "true"
+		}
 		if s != "true" && s != "false" {
 			w.mismatch(n, "string", s, false)
 			return
@@ -180,6 +218,8 @@ func (w *walker) textScalar(n *compiled, s string) {
 		w.refine(n, s == "true")
 	case kindEnum:
 		w.textEnum(n, s)
+	case kindFile:
+		w.mismatch(n, "string", nil, false)
 	default: // kindAny
 		start := len(w.out)
 		out, err := jsontext.AppendQuote(w.out, s)

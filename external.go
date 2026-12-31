@@ -86,6 +86,9 @@ type externalPlan struct {
 }
 
 func planExternal(b ProcedureBuilder, method string, params []string) (*externalPlan, error) {
+	if b.form != "" {
+		return nil, errors.New("a form needs a schema of the package z")
+	}
 	bodyless := method == http.MethodGet || method == http.MethodHead || method == http.MethodDelete
 	plan := &externalPlan{allQuery: bodyless, body: !bodyless}
 	var errs []error
@@ -107,6 +110,8 @@ func planExternal(b ProcedureBuilder, method string, params []string) (*external
 			continue
 		case inBody:
 			plan.body = true
+		case inCookie:
+			errs = append(errs, errors.New("a cookie field needs a schema of the package z"))
 		case inHeader:
 			if err := checkInputHeader(s.key); err != nil {
 				errs = append(errs, err)

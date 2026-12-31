@@ -3,6 +3,7 @@ package goflow
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"mime"
 	"net/http"
 	"net/url"
@@ -20,6 +21,7 @@ const (
 	inPath   = "path"
 	inQuery  = "query"
 	inHeader = "header"
+	inCookie = "cookie"
 )
 
 type fieldSource struct{ field, in, key string }
@@ -51,6 +53,15 @@ func FromHeader(field, header string) InputOption {
 	}
 }
 
+// FromCookie takes a field from a cookie. Browsers send cookies with requests
+// that other websites cause, so the request is checked with
+// [Context.CheckCrossOrigin].
+func FromCookie(field, cookie string) InputOption {
+	return func(b *ProcedureBuilder) {
+		b.sources = append(slices.Clip(b.sources), fieldSource{field, inCookie, cookie})
+	}
+}
+
 // textInput describes how the input of one route is put together.
 type textInput struct {
 	fields []z.TextField
@@ -59,13 +70,21 @@ type textInput struct {
 	query  bool     // the query string belongs to the input
 	body   bool     // some fields come from the body, or all of it is input
 	object bool
+	form   string // the content type, if some fields come from a form
+	cookie bool
 }
 
 // planInput finds the source of every field.
 func planInput(b ProcedureBuilder, method string, params []string) (*textInput, error) {
 	bodyless := method == http.MethodGet || method == http.MethodHead || method == http.MethodDelete
 	obj, isObject := b.input.(*z.ObjectSchema)
+	if b.form != "" && bodyless {
+		return nil, fmt.Errorf("%s requests have no form in their body", method)
+	}
 	if !isObject || obj == nil {
+		if b.form != "" {
+			return nil, errors.New("the input of a form must be an Object")
+		}
 		if bodyless || len(params) > 0 || len(b.sources) > 0 {
 			return nil, errors.New("the input must be an Object, because it does not only come from the body")
 		}
@@ -95,13 +114,25 @@ func planInput(b ProcedureBuilder, method string, params []string) (*textInput, 
 				s.in = inPath
 			} else if bodyless {
 				s.in = inQuery
+			} else if b.form != "" {
+				s.in = inForm
 			}
 		}
 		param := -1
 		switch s.in {
 		case inBody:
+			if b.form != "" {
+				errs = append(errs, fmt.Errorf("the input field %q cannot come from a JSON body, because the body is a form", name))
+			}
 			plan.body = true
 			continue
+		case inForm:
+			plan.form = b.form
+		case inCookie:
+			plan.cookie = true
+			if (&http.Cookie{Name: s.key}).Valid() != nil {
+				errs = append(errs, fmt.Errorf("invalid cookie name %q", s.key))
+			}
 		case inPath:
 			if param = slices.Index(params, name); param < 0 {
 				errs = append(errs, fmt.Errorf("the route has no parameter for the input field %q", name))
@@ -118,7 +149,7 @@ func planInput(b ProcedureBuilder, method string, params []string) (*textInput, 
 		}
 		plan.params = append(plan.params, param)
 		plan.fields = append(plan.fields, z.TextField{
-			Field: name, In: s.in, Key: s.key, Multiple: s.in == inQuery, Required: s.in == inPath,
+			Field: name, In: s.in, Key: s.key, Multiple: s.in == inQuery || s.in == inForm, Required: s.in == inPath, Form: s.in == inForm,
 		})
 	}
 	for i, ok := range claimed {
@@ -134,6 +165,7 @@ type requestText struct {
 	c     *Context
 	plan  *textInput
 	query url.Values
+	form  *formData
 	one   [1]string // avoids allocating a slice per path parameter
 }
 
@@ -146,24 +178,58 @@ func (t *requestText) Text(i int) []string {
 		return t.one[:]
 	case inQuery:
 		return t.query[f.Key]
+	case inForm:
+		return t.form.values[f.Key]
+	case inCookie:
+		var values []string
+		for _, c := range t.c.req.CookiesNamed(f.Key) {
+			values = append(values, c.Value)
+		}
+		return values
 	default:
 		return t.c.req.Header.Values(f.Key)
 	}
 }
 
 // ExtraKeys implements [z.TextSource].
-func (t *requestText) ExtraKeys() (string, []string) {
-	if !t.plan.query {
-		return "", nil
-	}
-	var extra []string
-	for k := range t.query {
-		if !slices.Contains(t.plan.keys, k) {
-			extra = append(extra, k)
+func (t *requestText) ExtraKeys() iter.Seq2[string, []string] {
+	return func(yield func(string, []string) bool) {
+		if t.plan.query {
+			var extra []string
+			for k := range t.query {
+				if !slices.Contains(t.plan.keys, k) {
+					extra = append(extra, k)
+				}
+			}
+			slices.Sort(extra) // the order of a map is random
+			if !yield(inQuery, extra) {
+				return
+			}
+		}
+		if t.form != nil {
+			extra := slices.Clone(t.form.extra)
+			for k := range t.form.values {
+				if !t.plan.inForm(k) {
+					extra = append(extra, k)
+				}
+			}
+			slices.Sort(extra)
+			yield(inForm, slices.Compact(extra))
 		}
 	}
-	slices.Sort(extra) // the order of a map is random
-	return inQuery, extra
+}
+
+// Files implements [z.FileSource].
+func (t *requestText) Files(i int) []File {
+	if t.form == nil {
+		return nil
+	}
+	return t.form.files[t.plan.fields[i].Key]
+}
+
+// inForm reports whether a field comes from the form.
+func (p *textInput) inForm(name string) bool {
+	return slices.ContainsFunc(p.fields, func(f z.TextField) bool { return f.In == inForm && f.Key == name })
 }
 
 // inputReader returns the function that fills the input of a handler.
@@ -225,9 +291,20 @@ func inputReader[I any](b ProcedureBuilder, method string, params []string) (fun
 			}
 		}
 
+		var form *formData
+		if plan.form != "" {
+			if form, err = c.readForm(plan.form, plan.inForm); err != nil {
+				return err
+			}
+		} else if plan.cookie {
+			if err := c.CheckCrossOrigin(); err != nil {
+				return err
+			}
+		}
+
 		opts := make([]z.ParseOption, 0, 2)
 		if len(plan.fields) > 0 || plan.query {
-			opts = append(opts, z.WithText(&requestText{c: c, plan: plan, query: query}))
+			opts = append(opts, z.WithText(&requestText{c: c, plan: plan, query: query, form: form}))
 		}
 		if m := c.router.cfg.messages; m != nil {
 			opts = append(opts, z.WithMessages(func(iss z.Issue) string { return m(c, iss) }))

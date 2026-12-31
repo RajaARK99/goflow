@@ -155,7 +155,7 @@ func TestOA4_OperationsAndResponses(t *testing.T) {
 		codes = append(codes, code)
 	}
 	slices.Sort(codes)
-	if got := strings.Join(codes, " "); got != "201 400 409 413 415 422 default" {
+	if got := strings.Join(codes, " "); got != "201 400 408 409 413 415 422 default" {
 		t.Errorf("responses %s", got)
 	}
 	if got := text2(at(t, post, "responses|409")); got != `{"content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem","properties":{"code":{"enum":["email_taken","locked"]}}}}},"description":"Email is taken; Account is locked"}` {

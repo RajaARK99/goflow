@@ -27,6 +27,7 @@ const (
 	opTrim
 	opLower
 	opUpper
+	opTypes
 	opRefine
 )
 
@@ -40,6 +41,7 @@ type check struct {
 	refine *refinement
 	msg    message
 	path   []any
+	values []any // opTypes
 }
 
 // refinement is a custom rule.

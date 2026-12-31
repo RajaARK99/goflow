@@ -3,6 +3,7 @@ package z_test
 import (
 	"bytes"
 	"encoding/json"
+	"iter"
 	"slices"
 	"strings"
 	"testing"
@@ -16,8 +17,10 @@ type textMap struct {
 	extra  []string
 }
 
-func (m textMap) Text(i int) []string           { return m.values[m.fields[i].Key] }
-func (m textMap) ExtraKeys() (string, []string) { return "query", m.extra }
+func (m textMap) Text(i int) []string { return m.values[m.fields[i].Key] }
+func (m textMap) ExtraKeys() iter.Seq2[string, []string] {
+	return func(yield func(string, []string) bool) { yield("query", m.extra) }
+}
 
 type search struct {
 	ID     int64    `json:"id"`

@@ -252,6 +252,8 @@ func nodeFor(t reflect.Type, depth int) (*node, error) {
 		return nil, errors.New("the type contains itself; give the field a schema with r.Field")
 	case t == timeType:
 		return ISODateTimeOffset().n, nil
+	case t == uploadType:
+		return File().n, nil
 	case t == rawType || t.Kind() == reflect.Interface && t.NumMethod() == 0:
 		return Any().n, nil
 	case hasOwnForm(t):

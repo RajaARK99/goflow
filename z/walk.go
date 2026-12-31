@@ -41,6 +41,7 @@ type walker struct {
 	messages func(Issue) string
 	sources  *sources // nil without WithTextFields
 	text     TextSource
+	form     bool   // the current text comes from an HTML form
 	in       string // Issue.In at the current place
 	name     []byte
 	seen     []bool   // stack of field flags, one segment per open object
@@ -141,6 +142,8 @@ func (n *compiled) expected() string {
 		return "record"
 	case kindTuple:
 		return "tuple"
+	case kindFile:
+		return "file"
 	case kindUnion:
 		return "object"
 	}
@@ -703,11 +706,18 @@ func (w *walker) object(n *compiled) error {
 		if k := w.textIndex(n, i); k >= 0 {
 			at.name, w.in = w.sources.fields[k].Key, w.sources.fields[k].In
 			if w.text != nil {
-				if values := w.text.Text(k); values != nil {
+				files, values := w.fieldText(f, k)
+				if files != nil || values != nil {
 					from := len(w.issues)
 					w.member(start, n.fields[i].label)
 					w.path = append(w.path, at)
-					if err := w.textValue(f, values); err != nil {
+					var err error
+					if files != nil {
+						err = w.fileValue(f, files)
+					} else {
+						err = w.textValue(f, values)
+					}
+					if err != nil {
 						return err
 					}
 					w.pop()
@@ -757,9 +767,10 @@ func (w *walker) object(n *compiled) error {
 	}
 	if w.text != nil && n == w.root && len(w.path) == 0 && n.extra == rejectExtra {
 		in := w.in
-		var keys []string
-		if w.in, keys = w.text.ExtraKeys(); len(keys) > 0 {
-			w.add(n, message{}, Issue{Code: UnrecognizedKeys, Keys: keys[:min(len(keys), maxIssues)]}, false)
+		for source, keys := range w.text.ExtraKeys() {
+			if w.in = source; len(keys) > 0 {
+				w.add(n, message{}, Issue{Code: UnrecognizedKeys, Keys: keys[:min(len(keys), maxIssues)]}, false)
+			}
 		}
 		w.in = in
 	}

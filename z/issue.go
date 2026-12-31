@@ -117,6 +117,8 @@ func defaultMessage(i *Issue) string {
 		switch i.Origin {
 		case "string":
 			return fmt.Sprintf("Too %s: expected string to have %s%s characters", adjective, sign, display(limit))
+		case "file":
+			return fmt.Sprintf("Too %s: expected file to have %s%s bytes", adjective, sign, display(limit))
 		case "array":
 			return fmt.Sprintf("Too %s: expected array to have %s%s items", adjective, sign, display(limit))
 		}

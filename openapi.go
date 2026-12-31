@@ -497,6 +497,7 @@ func (g *generator) parameter(op *operation, in, name string, index int, f z.Fie
 // errors that reading them can cause, by status.
 func (g *generator) input(op *operation, out *ordered.Object, id string) map[int][]string {
 	codes := map[int][]string{}
+	form := op.reg.proc.def.form
 	body := func(schema any, required bool) {
 		media := new(ordered.Object)
 		if schema != nil {
@@ -506,10 +507,29 @@ func (g *generator) input(op *operation, out *ordered.Object, id string) map[int
 		if required {
 			o.Set("required", true)
 		}
-		o.Set("content", object1("application/json", media))
+		o.Set("content", object1(cmp.Or(form, "application/json"), media))
 		out.Set("requestBody", o)
-		codes[http.StatusBadRequest] = append(codes[http.StatusBadRequest], errMalformedJSON.Code, errBodyRequired.Code, errBodyRead.Code)
+		if form == "" {
+			codes[http.StatusBadRequest] = append(codes[http.StatusBadRequest], errMalformedJSON.Code, errBodyRequired.Code, errBodyRead.Code)
+		} else {
+			codes[http.StatusBadRequest] = append(codes[http.StatusBadRequest], errMalformed.Code)
+			codes[http.StatusForbidden] = []string{errCrossOrigin.Code}
+			encoding := new(ordered.Object)
+			types := z.FileTypes(op.reg.proc.def.input.(*z.ObjectSchema))
+			for _, name := range slices.Sorted(maps.Keys(types)) {
+				if types[name] != "" {
+					encoding.Set(name, object1("contentType", types[name]))
+				}
+			}
+			if encoding.Len() > 0 {
+				media.Set("encoding", encoding)
+			}
+		}
 		codes[http.StatusRequestEntityTooLarge] = []string{errBodyTooLarge.Code}
+		codes[http.StatusRequestTimeout] = []string{errBodyTimeout.Code}
+		if form == formMultipart {
+			codes[http.StatusRequestEntityTooLarge] = append(codes[http.StatusRequestEntityTooLarge], errFormTooLarge.Code)
+		}
 		codes[http.StatusUnsupportedMediaType] = []string{errMediaType.Code}
 	}
 
@@ -546,13 +566,15 @@ func (g *generator) input(op *operation, out *ordered.Object, id string) map[int
 	obj := b.input.(*z.ObjectSchema)
 	inText := map[string]int{} // field => index in plan.fields
 	for i, f := range plan.fields {
-		inText[f.Field] = i
+		if f.In != inForm {
+			inText[f.Field] = i
+		}
 	}
 	bodyFields := slices.DeleteFunc(obj.Fields(), func(name string) bool { _, ok := inText[name]; return ok })
 	// The body comes first, so that its rules are reported with it. This also
 	// reports rules about the object as a whole if there is no body.
 	var bodySchema any
-	if len(plan.fields) == 0 {
+	if len(inText) == 0 {
 		bodySchema = g.schemas.Convert(obj)
 	} else {
 		id := obj.ID()
@@ -576,7 +598,10 @@ func (g *generator) input(op *operation, out *ordered.Object, id string) map[int
 	if len(params) > 0 {
 		out.Set("parameters", params)
 	}
-	if plan.body {
+	if plan.cookie {
+		codes[http.StatusForbidden] = []string{errCrossOrigin.Code}
+	}
+	if plan.body || plan.form != "" {
 		body(bodySchema, bodyRequired)
 	}
 	return codes
@@ -666,7 +691,7 @@ const (
 		`"code":{"type":"string"},` +
 		`"path":{"type":"array","description":"Field names and array indexes.","items":{"type":["string","integer"]}},` +
 		`"message":{"type":"string"},` +
-		`"in":{"type":"string","enum":["body","path","query","header"]}},` +
+		`"in":{"type":"string","enum":["body","path","query","header","cookie","form"]}},` +
 		`"required":["code","path","message"]}`
 )
 

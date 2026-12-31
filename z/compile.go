@@ -164,7 +164,7 @@ func (c *compiler) checks(n *compiled, path string) {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			c.fail(path, errors.New("a limit must be a finite number"))
 		}
-		sized := n.kind == kindString || n.kind == kindArray
+		sized := n.kind == kindString || n.kind == kindArray || n.kind == kindFile
 		switch ch.op {
 		case opMin, opMax, opLength:
 			if sized && v < 0 {
@@ -250,13 +250,16 @@ func compileFor(s Schema, t reflect.Type, cfg compileConfig) (*compiled, error) 
 	}
 	if len(c.errs) == 0 {
 		c.sources(root, cfg.sources)
+		if !cfg.documentOnly {
+			c.files(root, cfg.sources)
+		}
 		c.defaults(newDecodings(c.memo))
 		b := binder{c: &c, seen: map[binding]bool{}, output: cfg.output, documentOnly: cfg.documentOnly}
 		b.bind(root, t, "")
 		b.refinements()
 		for _, n := range c.memo {
 			root.readsRaw = root.readsRaw || n.refined && n.kind >= kindAny
-			root.oneWay = root.oneWay || n.kind == kindTransform
+			root.oneWay = root.oneWay || n.kind == kindTransform || n.kind == kindFile
 		}
 	}
 	if len(c.errs) > 0 {
