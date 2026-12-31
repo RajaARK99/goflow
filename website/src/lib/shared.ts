@@ -19,11 +19,11 @@ export const githubUrl = `https://github.com/${gitConfig.user}/${gitConfig.repo}
 export const contentPath = "website/content/docs";
 export const packageUrl = `https://pkg.go.dev/github.com/${gitConfig.user}/${gitConfig.repo}`;
 
-// Vercel sets the domain of the project. SITE_URL replaces it if needed.
-const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-export const siteUrl =
-  process.env.SITE_URL ??
-  (productionHost ? `https://${productionHost}` : "http://localhost:3000");
+// The address in links for search engines and previews. Change it here if the
+// website moves. VERCEL_PROJECT_PRODUCTION_URL is not used, because it names
+// another domain of the project.
+const productionUrl = "https://goflow-go.vercel.app";
+export const siteUrl = process.env.SITE_URL ?? productionUrl;
 
 const getImageUrl = createGetUrl(docsImageRoute);
 

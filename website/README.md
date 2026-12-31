@@ -1,5 +1,7 @@
 # The website of Goflow
 
+Online at **https://goflow-go.vercel.app**. Vercel publishes `main` when something in this directory changes, which `vercel.json` decides.
+
 The home page and the documentation, made with [Next.js](https://nextjs.org) and [Fumadocs](https://fumadocs.dev).
 
 ```sh
@@ -31,5 +33,6 @@ cd ../examples && go test ./website
 ## Deploy to Vercel
 
 1. Import the repository, and set the **Root Directory** to `website`. Vercel finds Next.js by itself.
-2. Deploy. No settings are needed: the address of the project is used in links for search engines.
-3. With a domain of your own, Vercel uses that. `SITE_URL`, such as `https://goflow.example.com`, replaces it.
+2. Deploy. No settings are needed.
+
+If the address changes, change `productionUrl` in `src/lib/shared.ts`. Links for search engines and previews use it.
