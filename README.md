@@ -181,7 +181,7 @@ A `Context` is only valid until the handler returns. Pass `ctx.Context()` to dat
 2. It serves requests. Clients that are slow to send a request, and idle connections, are cut off.
 3. On Ctrl+C or `SIGTERM` it stops accepting requests, ends streams, gives running requests 10 seconds to finish, and returns nil.
 
-For HTTPS or your own time limits, call `Finalize`, which makes the same checks, and use any `http.Server`:
+**Use `Run`. You only need `Finalize` for tests or a server of your own**, for example for HTTPS or other time limits. It makes the same checks without starting a server:
 
 ```go
 if err := api.Finalize(); err != nil {
@@ -617,7 +617,7 @@ Objects refuse unknown fields. `Strip` ignores them, and `Loose` keeps them wher
 | `*T` or `z.Opt[T]` with `.Nullable()` | yes | yes |
 | with `.Default(v)` | yes, and `v` is used | only with `.Nullable()` |
 
-In an **output**, Go writes an empty pointer as `null`. Add `omitzero` to the `json` tag to leave it out, or `.Nullable()` to allow it. `Finalize` reports a field that has neither.
+In an **output**, Go writes an empty pointer as `null`. Add `omitzero` to the `json` tag to leave it out, or `.Nullable()` to allow it. A field that has neither is reported at startup.
 
 For `PATCH`, `z.Opt` tells a missing value from `null`:
 
@@ -823,7 +823,7 @@ Pass `ctx.Context()` to databases and HTTP clients, so that their spans belong t
 
 ## Testing
 
-A router is an `http.Handler`, so an API can be tested without a network. Calling `Finalize` in a test finds conflicting routes and schemas that do not fit their types:
+A router is an `http.Handler`, so an API can be tested without a network. In a test, call `Finalize` instead of `Run`. It finds conflicting routes and schemas that do not fit their types, without starting a server:
 
 ```go
 func TestCreateTask(t *testing.T) {
