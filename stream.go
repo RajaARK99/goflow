@@ -256,6 +256,10 @@ func (s *Stream[E]) write(data []byte) error {
 	if err == nil {
 		err = s.flush.Flush()
 	}
+	if errors.Is(err, http.ErrNotSupported) {
+		s.failed = err
+		return errors.New("goflow: a stream cannot flush, because a middleware hides the response writer; it needs a method Unwrap() http.ResponseWriter")
+	}
 	if err != nil {
 		s.failed = err
 		return fmt.Errorf("%w: %w", ErrStreamClosed, err)
