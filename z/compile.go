@@ -7,6 +7,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -18,13 +19,25 @@ type compiled struct {
 	index    map[string]int
 	unseen   []bool // one false per field
 	key      *compiled
-	item     *compiled // also the target of kindLazy
+	item     *compiled   // also the target of kindLazy
+	items    []*compiled // of kindTuple, or the variants of kindUnion
 	maxItems int
 	refined  bool   // has refinements
 	readsRaw bool   // root only: a refinement below needs the canonical form
 	fallback []byte // canonical default
 	// bytesOnly: accepts can apply all rules of a kindString.
 	bytesOnly bool
+
+	// kindUnion with a discriminator: its label, the variant of each of its
+	// values, and all values.
+	label   []byte
+	tags    map[string]int
+	options []any
+
+	fallbackChoices []choice
+	// Root only.
+	decodings *sync.Pool // nil without unions and transforms
+	oneWay    bool       // has a transform
 }
 
 type compiledField struct {
@@ -36,6 +49,14 @@ type compiledField struct {
 // target follows lazy references.
 func (n *compiled) target() *compiled {
 	for n.kind == kindLazy {
+		n = n.item
+	}
+	return n
+}
+
+// value follows lazy references and transforms.
+func (n *compiled) value() *compiled {
+	for n.kind == kindLazy || n.kind == kindTransform {
 		n = n.item
 	}
 	return n
@@ -85,6 +106,18 @@ func (c *compiler) compile(n *node, path string, depth int) *compiled {
 	switch n.kind {
 	case kindArray:
 		out.item = c.compile(n.item, path+"[]", depth+1)
+	case kindTransform:
+		out.item = c.compile(n.item, path, depth+1)
+	case kindTuple:
+		for i, item := range n.items {
+			out.items = append(out.items, c.compile(item, fmt.Sprintf("%s[%d]", path, i), depth+1))
+		}
+	case kindUnion:
+		for _, v := range n.union.variants {
+			if v.node != nil {
+				out.items = append(out.items, c.compile(v.node, path, depth+1))
+			}
+		}
 	case kindRecord:
 		out.key = c.compile(n.key, path+"[key]", depth+1)
 		out.item = c.compile(n.item, path+"[]", depth+1)
@@ -183,16 +216,19 @@ func (c *compiler) lazyCycles() {
 
 // defaults checks that every default satisfies its schema, and stores its
 // canonical form.
-func (c *compiler) defaults() {
+func (c *compiler) defaults(decodings *sync.Pool) {
+	for _, out := range c.memo {
+		out.decodings = decodings // any of them can be a root here
+	}
 	for n, out := range c.memo {
 		if n.fallback == nil {
 			continue
 		}
 		w := new(walker)
-		if err := w.run(out, n.fallback); err != nil || len(w.issues) > 0 {
+		if err := w.run(out, n.fallback); err != nil || w.found > 0 {
 			c.errs = append(c.errs, fmt.Errorf("default %s: %w", n.fallback, cmp.Or[error](err, &Error{w.issues})))
 		} else {
-			out.fallback = w.out
+			out.fallback, out.fallbackChoices = w.out, w.choices
 		}
 	}
 }
@@ -202,17 +238,25 @@ func compileFor(s Schema, t reflect.Type, cfg compileConfig) (*compiled, error) 
 	c := compiler{memo: map[*node]*compiled{}}
 	root := c.compile(nodeOf(s), "", 0)
 	c.lazyCycles()
+	if len(c.errs) == 0 {
+		for n, out := range c.memo {
+			if n.kind == kindUnion {
+				c.compileUnion(out, "union")
+			}
+		}
+	}
 	if len(c.errs) == 0 && (root.isOptional() || root.fallback != nil) {
 		c.fail("", errors.New("only object fields can be optional or have a default"))
 	}
 	if len(c.errs) == 0 {
 		c.sources(root, cfg.sources)
-		c.defaults()
-		b := binder{c: &c, seen: map[binding]bool{}, output: cfg.output}
+		c.defaults(newDecodings(c.memo))
+		b := binder{c: &c, seen: map[binding]bool{}, output: cfg.output, documentOnly: cfg.documentOnly}
 		b.bind(root, t, "")
 		b.refinements()
 		for _, n := range c.memo {
 			root.readsRaw = root.readsRaw || n.refined && n.kind >= kindAny
+			root.oneWay = root.oneWay || n.kind == kindTransform
 		}
 	}
 	if len(c.errs) > 0 {

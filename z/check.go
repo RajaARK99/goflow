@@ -8,8 +8,6 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
-
-	"github.com/RajaARK99/goflow/internal/jsonx"
 )
 
 type op uint8
@@ -49,7 +47,7 @@ type refinement struct {
 	typ  reflect.Type // the type fn needs; nil for scalars
 	nilF bool
 	// decode builds the argument of run from JSON; nil for scalars.
-	decode func(data []byte) (any, error)
+	decode func(data []byte, opts json.Options) (any, error)
 	// run reports the issues that fn finds, or one empty issue.
 	run func(v any) []Issue
 }
@@ -73,9 +71,9 @@ func refineDecoded[T any](fn func(T) bool) check {
 	}}
 }
 
-func decodeTo[T any](data []byte) (any, error) {
+func decodeTo[T any](data []byte, opts json.Options) (any, error) {
 	var v T
-	err := json.Unmarshal(data, &v, jsonx.Profile)
+	err := json.Unmarshal(data, &v, opts)
 	return v, err
 }
 

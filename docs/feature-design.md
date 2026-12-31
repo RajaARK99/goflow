@@ -1,6 +1,6 @@
 # Design: remaining features for v0.1.0
 
-Status: **approved on 2026-12-31.** Stages 1 and 2 are built; the text describes them as built. For the other stages, API names are proposals.
+Status: **approved on 2026-12-31.** Stages 1 to 3 are built; the text describes them as built. For the other stages, API names are proposals.
 
 ## 1. Rules for every feature
 
@@ -97,23 +97,24 @@ Go has no union type; an interface comes closest:
 ```go
 type Payment interface{ isPayment() }
 
-var PaymentSchema = z.DiscriminatedUnion("type",
-	z.Variant[Card]("card", CardSchema),
-	z.Variant[Bank]("bank", BankSchema),
-)
+var PaymentSchema = z.DiscriminatedUnion[Payment]("type", []z.VariantDef{
+	z.Variant[Card](z.For[Card]()),
+	z.Variant[Bank](z.For[Bank]()),
+})
 ```
 
 - The handler receives a `Payment` that contains a `Card` or a `Bank`, and uses a type switch.
-- `z.Union(...)` without a discriminator tries the variants in order.
-- `Compile` checks that every variant implements the interface. An interface type can have only one list of variants per schema.
+- The discriminator is an ordinary field of every variant, a `Literal` or `Enum` as in Zod.
+- `z.Union` without a discriminator tries the variants in order.
+- `Compile` checks that every variant implements the interface.
 - OpenAPI: `oneOf` with a `discriminator`, or `anyOf`.
 - Messages follow Zod: `invalid_union`, and an unknown discriminator lists the allowed values.
 
-**How it works.** The check writes a cleaned copy of the JSON, which is decoded afterwards. For a union it writes `[variant number, value]`, so the decoder knows the type at once.
+**How it works.** The check writes a cleaned copy of the JSON, which is decoded afterwards. It remembers at which position of the copy each union starts and which variant it chose, so the decoder does not have to find out again.
 
 ### Transforms
 
-`z.Transform(z.String(), parseMoney)` stores the result of a function `func(string) (Money, error)`. It works for input only, because the way back is unknown; using it for output is an error at startup. OpenAPI describes what clients send. This also covers `coerce`.
+`z.Transform(z.String(), parseMoney, "Enter an amount")` stores the result of a function `func(string) (Money, error)`. It works for input only, because the way back is unknown; using it for output is an error at startup. OpenAPI describes what clients send. This also covers `coerce`.
 
 ### Tuples
 
@@ -201,8 +202,8 @@ Measured on 2026-12-31 on the development laptop (8 threads, Windows, Go 1.27.5)
 | **Fetching JWKS keys during requests** | Not measured; a network round trip | Refresh in the background, one fetch at a time, and a limit for unknown key names |
 | **One lock for all rate limits** | 132 ns with 8 threads | 64 separate parts: 27 ns |
 | **Memory of the rate limiter** under many addresses | – | Expired entries are removed little by little; a fixed maximum of keys; IPv6 counts per /64 network |
-| **Finding the type of a union** | 11 values: 4.5 µs with a fixed type, 13.0 µs if the decoder looks for the type again | The variant number: 6.9 µs |
-| **Unions without a discriminator** | Cost grows with the number of variants, and more if they are nested | Skip variants whose JSON type cannot match; at most 16 variants and a limit on attempts per request |
+| **Finding the type of a union** | 11 values: 4.5 µs with a fixed type, 13.0 µs if the decoder looks for the type again | Remember the variant of each position |
+| **Unions without a discriminator** | Cost grows with the number of variants, and more if they are nested | Skip variants whose JSON type cannot match, try each variant once per value, at most 64 variants, and a limit on what is read more than once: 16 times the data plus 256 KB, where each attempt counts as at least 64 bytes |
 | **Uploads held in memory** | 10 MB file: 33.6 MB of memory with the usual 32 MB setting, 4.2 MB with 1 MB, 6 KB when streamed | 1 MB in memory, then temporary files; `ctx.Parts()` for streaming |
 | **Slower uploads because of temporary files** | 20 ms instead of 9 ms for 10 MB | Accepted, because memory is what fails first. The limit can be raised |
 | **Sending every event separately** | 11 µs per event over a local connection | `SendAll` writes several events at once |

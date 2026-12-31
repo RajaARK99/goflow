@@ -26,6 +26,9 @@ const (
 	kindArray
 	kindObject
 	kindRecord
+	kindTuple
+	kindUnion
+	kindTransform
 	kindLazy
 )
 
@@ -45,12 +48,15 @@ type node struct {
 	min, max int64
 	origin   string
 
-	values []any // kindEnum: string, int64, float64, or bool
-	fields []FieldDef
-	extra  extraKeys
-	key    *node // kindRecord
-	item   *node // kindArray, and the values of kindRecord
-	lazy   func() Schema
+	values    []any // kindEnum: string, int64, float64, or bool
+	fields    []FieldDef
+	extra     extraKeys
+	key       *node   // kindRecord
+	item      *node   // kindArray, kindTransform, and the values of kindRecord
+	items     []*node // kindTuple
+	union     *union
+	transform *transform
+	lazy      func() Schema
 }
 
 type extraKeys uint8

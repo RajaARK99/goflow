@@ -21,7 +21,8 @@ const (
 	TooBig           Code = "too_big"
 	NotMultipleOf    Code = "not_multiple_of"
 	UnrecognizedKeys Code = "unrecognized_keys"
-	Custom           Code = "custom" // reported by a refinement
+	InvalidUnion     Code = "invalid_union" // fits no variant
+	Custom           Code = "custom"        // reported by a refinement or transform
 )
 
 // Issue is one problem with the data. Which fields are set depends on Code.
@@ -45,6 +46,9 @@ type Issue struct {
 	Values           []any          // InvalidValue
 	Keys             []string       // UnrecognizedKeys
 	Issues           []Issue        // InvalidKey: what is wrong with the key
+	Errors           [][]Issue      // InvalidUnion: what is wrong for each variant
+	Discriminator    string         // InvalidUnion: the field that tells variants apart
+	Options          []any          // InvalidUnion: the values of that field
 	Params           map[string]any // Custom
 
 	// Input is the rejected value if it is text, a number, or a boolean. It
@@ -59,29 +63,38 @@ type Issue struct {
 // MarshalJSON encodes the issue like Zod, without the input.
 func (i Issue) MarshalJSON() ([]byte, error) {
 	out := struct {
-		Code      Code           `json:"code"`
-		Path      []any          `json:"path"`
-		Message   string         `json:"message"`
-		In        string         `json:"in,omitempty"`
-		Expected  string         `json:"expected,omitempty"`
-		Origin    string         `json:"origin,omitempty"`
-		Minimum   any            `json:"minimum,omitempty"`
-		Maximum   any            `json:"maximum,omitempty"`
-		Inclusive *bool          `json:"inclusive,omitempty"`
-		Exact     bool           `json:"exact,omitempty"`
-		Format    string         `json:"format,omitempty"`
-		Pattern   string         `json:"pattern,omitempty"`
-		Prefix    string         `json:"prefix,omitempty"`
-		Suffix    string         `json:"suffix,omitempty"`
-		Includes  string         `json:"includes,omitempty"`
-		Divisor   any            `json:"divisor,omitempty"`
-		Values    []any          `json:"values,omitempty"`
-		Keys      []string       `json:"keys,omitempty"`
-		Issues    []Issue        `json:"issues,omitempty"`
-		Params    map[string]any `json:"params,omitempty"`
+		Code          Code           `json:"code"`
+		Path          []any          `json:"path"`
+		Message       string         `json:"message"`
+		In            string         `json:"in,omitempty"`
+		Expected      string         `json:"expected,omitempty"`
+		Origin        string         `json:"origin,omitempty"`
+		Minimum       any            `json:"minimum,omitempty"`
+		Maximum       any            `json:"maximum,omitempty"`
+		Inclusive     *bool          `json:"inclusive,omitempty"`
+		Exact         bool           `json:"exact,omitempty"`
+		Format        string         `json:"format,omitempty"`
+		Pattern       string         `json:"pattern,omitempty"`
+		Prefix        string         `json:"prefix,omitempty"`
+		Suffix        string         `json:"suffix,omitempty"`
+		Includes      string         `json:"includes,omitempty"`
+		Divisor       any            `json:"divisor,omitempty"`
+		Values        []any          `json:"values,omitempty"`
+		Keys          []string       `json:"keys,omitempty"`
+		Issues        []Issue        `json:"issues,omitempty"`
+		Errors        *[][]Issue     `json:"errors,omitempty"`
+		Discriminator string         `json:"discriminator,omitempty"`
+		Options       []any          `json:"options,omitempty"`
+		Params        map[string]any `json:"params,omitempty"`
 	}{
 		i.Code, i.Path, i.Message, i.In, i.Expected, i.Origin, i.Minimum, i.Maximum, nil, i.Exact, i.Format,
-		i.Pattern, i.Prefix, i.Suffix, i.Includes, i.Divisor, i.Values, i.Keys, i.Issues, i.Params,
+		i.Pattern, i.Prefix, i.Suffix, i.Includes, i.Divisor, i.Values, i.Keys, i.Issues, nil, i.Discriminator, i.Options, i.Params,
+	}
+	if i.Code == InvalidUnion {
+		if i.Errors == nil {
+			i.Errors = [][]Issue{}
+		}
+		out.Errors = &i.Errors
 	}
 	if out.Path == nil {
 		out.Path = []any{}
@@ -135,6 +148,14 @@ func defaultMessage(i *Issue) string {
 		return s + `: "` + strings.Join(i.Keys, `", "`) + `"`
 	case InvalidKey:
 		return "Invalid key in record"
+	case InvalidUnion:
+		if i.Discriminator != "" {
+			options := make([]string, len(i.Options))
+			for k, v := range i.Options {
+				options[k] = fmt.Sprintf("'%v'", v)
+			}
+			return "Invalid discriminator value. Expected " + strings.Join(options, " | ")
+		}
 	case InvalidFormat:
 		switch i.Format {
 		case "starts_with":

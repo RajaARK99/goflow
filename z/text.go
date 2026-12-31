@@ -33,8 +33,10 @@ type TextSource interface {
 type CompileOption func(*compileConfig)
 
 type compileConfig struct {
-	output  bool
-	sources *sources
+	output bool
+	// documentOnly allows a transform for the type any.
+	documentOnly bool
+	sources      *sources
 }
 
 // ForOutput adds checks that only matter for a validator that is used to
@@ -83,14 +85,14 @@ func (c *compiler) sources(root *compiled, s *sources) {
 		if f.Required && (n.isOptional() || n.fallback != nil) {
 			c.fail(f.Field, fmt.Errorf("a %s value is always present, so the field must not be optional or have a default", f.In))
 		}
-		n = n.target()
+		n = n.value()
 		if n.kind == kindArray {
 			if !f.Multiple {
 				c.fail(f.Field, fmt.Errorf("a %s field has one value and cannot be an Array", f.In))
 			}
-			n = n.item.target()
+			n = n.item.value()
 		}
-		if n.kind == kindArray || n.kind == kindObject || n.kind == kindRecord {
+		if n.kind >= kindArray {
 			c.fail(f.Field, errors.New("the schema cannot be converted from text"))
 		}
 	}
@@ -124,6 +126,9 @@ func (w *walker) locate(iss *Issue) {
 // textValue converts the values of a text field and checks them.
 func (w *walker) textValue(n *compiled, values []string) error {
 	n = n.target()
+	if n.kind == kindTransform {
+		return w.convert(n, func() error { return w.textValue(n.item, values) })
+	}
 	if n.kind != kindArray {
 		if len(values) != 1 {
 			w.mismatch(n, "array", nil, false)
@@ -141,7 +146,9 @@ func (w *walker) textValue(n *compiled, values []string) error {
 		if err := w.push(step{index: i}); err != nil {
 			return err
 		}
-		w.textScalar(n.item.target(), v)
+		if err := w.textValue(n.item, []string{v}); err != nil {
+			return err
+		}
 		w.pop()
 	}
 	w.closeArray(n, len(values), start, aborted, issues)

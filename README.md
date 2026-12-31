@@ -444,6 +444,26 @@ Without a line, the type decides:
 | `[]string`, `map[string]int`, … | a list or an object of such values |
 | `any` | anything |
 
+### Rules in struct tags
+
+Simple rules can also be in a tag with the key `z`:
+
+```go
+type NewAccount struct {
+	Name  string `json:"name" z:"trim, min=2 'Name is too short', max=100"`
+	Email string `json:"email" z:"email 'Enter a valid email address'"`
+	Role  string `json:"role" z:"enum=admin|member, default=member"`
+}
+
+var NewAccountSchema = z.For[NewAccount]()
+```
+
+- The rules have the names of the methods below, beginning with a lower-case letter. A message in single quotes can follow.
+- Formats, `enum=a|b`, and `literal=a` come first. So does a message about the type, which stands alone: `z:"'Name must be text', min=2"`.
+- A value with a comma or quote needs single quotes: `regex='^[a-z]{2,3}$'`.
+- A field has its rules either in the tag or in the function. Unknown rules are reported at startup.
+- Tags cannot describe other structs or rules of your own. Use the function for them.
+
 ### Rules
 
 | Schema | Rules |
@@ -455,9 +475,10 @@ Without a line, the type decides:
 | `z.Array(item)` | `Min`, `Max`, `Length`, `Nonempty` |
 | `z.Record(key, value)` | – |
 | objects | `Strip`, `Loose`, `Strict`, `Extend`, `Pick`, `Omit`, `Partial` |
+| `z.DiscriminatedUnion`, `z.Union`, `z.Tuple`, `z.Transform` | see [below](#values-of-several-types) |
 | `z.Lazy(fn)` | for schemas that contain themselves, see [`examples/advanced`](examples/advanced/main.go) |
 
-All except `Enum`, `Literal`, and `Lazy` accept your own rules with `Refine`. All have `Optional`, `Nullable`, `Nullish`, `Describe`, and `Meta`.
+All except `Enum`, `Literal`, `Transform`, and `Lazy` accept your own rules with `Refine`. All have `Optional`, `Nullable`, `Nullish`, `Describe`, and `Meta`.
 
 Objects refuse unknown fields. `Strip` ignores them, and `Loose` keeps them where the Go type is a map.
 
@@ -496,6 +517,59 @@ default:
 	return "set the note to " + in.Note.Value
 }
 ```
+
+### Values of several types
+
+A payment is made by card or from a bank account. In Go, that is an interface:
+
+```go
+type Payment interface{ isPayment() }
+
+type Card struct {
+	Type   string `json:"type" z:"literal=card"`
+	Number string `json:"number"`
+}
+
+type Bank struct {
+	Type string `json:"type" z:"literal=bank"`
+	IBAN string `json:"iban"`
+}
+
+func (Card) isPayment() {}
+func (Bank) isPayment() {}
+```
+
+```go
+var PaymentSchema = z.DiscriminatedUnion[Payment]("type", []z.VariantDef{
+	z.Variant[Card](z.For[Card]()),
+	z.Variant[Bank](z.For[Bank]()),
+})
+```
+
+The handler gets a `Payment` that holds a `Card` or a `Bank`:
+
+```go
+switch p := p.(type) {
+case Card:
+	return "card " + p.Number
+case Bank:
+	return "bank account " + p.IBAN
+}
+```
+
+- The field `type` belongs to the structs. In an output, fill it in; if it is missing, the log says so.
+- `z.Union` does without such a field and tries the variants in order.
+
+`z.Transform` stores a value in another type. It works for input only:
+
+```go
+var PurchaseSchema = z.For(func(p *Purchase, r *z.Rules) {
+	r.Field(&p.Pay, PaymentSchema)
+	r.Field(&p.Wait, z.Transform(z.String(), time.ParseDuration, "Enter a duration such as 1h30m"))
+})
+```
+
+`z.Tuple([]z.Schema{z.Number(), z.Number()})` is a list with a fixed length, for types such as `[2]float64`.
 
 ### Messages and rules about several fields
 
@@ -671,7 +745,6 @@ On a laptop, checking and decoding 1 KB of JSON took about 1.5 times as long as 
 
 ## Limits
 
-- No unions, tuples, or schemas that change the type of a value.
 - No file uploads, streaming helpers, or WebSockets. Handlers and middleware for `net/http` can fill these gaps.
 - It does not build with `GOEXPERIMENT=nojsonv2`.
 

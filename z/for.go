@@ -16,6 +16,17 @@ import (
 //		r.Field(&u.Email, z.Email())
 //	})
 //
+// Simple rules can also be in a struct tag with the key z:
+//
+//	Name string `json:"name" z:"trim, min=2 'Name is too short', max=100"`
+//
+// They have the names of the methods and functions of this package, begin with
+// a lower-case letter, and can be followed by a message in single quotes. A
+// message without a rule comes first and is about the type. Formats, "enum=a|b",
+// and "literal=a" must be the first rule. Values with a comma or a quote need
+// single quotes too; a quote in them is written twice. A field has its rules
+// either in the tag or in the function.
+//
 // Without rules, write For[T](). The fields and their names are those that
 // encoding/json sees. A pointer or [Opt] may be absent, but not null unless it
 // is also Nullable.
@@ -48,6 +59,14 @@ func For[T any](rules ...func(v *T, r *Rules)) *ObjectSchema {
 				n.problem("field %q: %w", f.name, err)
 				continue
 			}
+			if f.tag != "" {
+				if s, err = applyTag(s, f.tag); err != nil {
+					n.problem("field %q: the tag %q: %w", f.name, f.tag, err)
+					continue
+				}
+			}
+		} else if f.tag != "" {
+			n.problem("field %q has rules in its tag and in the function; use one of them", f.name)
 		}
 		if _, optional := indirect(f.typ); optional && !s.optional && s.fallback == nil {
 			c := *s
@@ -71,7 +90,8 @@ type ruleField struct {
 	name string
 	ptr  any // identifies the field: a pointer with its type
 	typ  reflect.Type
-	node *node // nil until the field has rules
+	tag  string // of the key z
+	node *node  // nil until the field has rules
 }
 
 // Fields whose type is a pointer to a named type, such as *Role, are not
@@ -193,7 +213,7 @@ func rulesFor(v reflect.Value) (*Rules, error) {
 			}
 			at = at.Field(i)
 		}
-		r.fields = append(r.fields, &ruleField{name: name, ptr: at.Addr().Interface(), typ: sf.Type})
+		r.fields = append(r.fields, &ruleField{name: name, ptr: at.Addr().Interface(), typ: sf.Type, tag: sf.Tag.Get("z")})
 	}
 	slices.SortFunc(r.fields, func(a, b *ruleField) int {
 		return slices.Compare(found[a.name].Index, found[b.name].Index)

@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/RajaARK99/goflow"
 	"github.com/RajaARK99/goflow/z"
@@ -125,6 +126,21 @@ func TestSnippets(t *testing.T) {
 	}
 	if _, err := standalone([]byte(`{"name":"A","password":"12345678","confirm":"12345678"}`)); err == nil {
 		t.Error("the short name was accepted")
+	}
+	purchases, err := z.Compile[Purchase](PurchaseSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buy, err := purchases.Parse([]byte(`{"pay":{"type":"bank","iban":"DE1"},"wait":"90s"}`))
+	if err != nil || describe(buy.Pay) != "bank account DE1" || buy.Wait != 90*time.Second {
+		t.Errorf("%+v, %v", buy, err)
+	}
+	accounts, err := z.Compile[NewAccount](NewAccountSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, err := accounts.Parse([]byte(`{"name":" Ada ","email":"a@b.co"}`)); err != nil || a.Name != "Ada" || a.Role != "member" {
+		t.Errorf("%+v, %v", a, err)
 	}
 	a, errA := z.ToJSONSchema(AddressSchema)
 	b, errB := z.ToJSONSchema(AddressByHand)
