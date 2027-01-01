@@ -1,6 +1,6 @@
 # Goflow
 
-**[Website and documentation](https://goflow-go.vercel.app)** · [Quick start](https://goflow-go.vercel.app/docs/quick-start) · [Todo API with PostgreSQL](https://goflow-go.vercel.app/docs/examples/todo-api)
+**[Website and documentation](https://goflow.forkrail.app)** · [Quick start](https://goflow.forkrail.app/docs/quick-start) · [Todo API with PostgreSQL](https://goflow.forkrail.app/docs/examples/todo-api)
 
 **Build HTTP APIs in Go from structs.** Write a struct and its rules once. Goflow checks the input, calls your typed handler, checks the output, and generates the OpenAPI document.
 

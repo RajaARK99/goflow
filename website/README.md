@@ -1,6 +1,6 @@
 # The website of Goflow
 
-Online at **https://goflow-go.vercel.app**. Vercel publishes `main` when something in this directory changes, which `vercel.json` decides.
+Online at **https://goflow.forkrail.app**. Vercel publishes `main` when something in this directory changes, which `vercel.json` decides.
 
 The home page and the documentation, made with [Next.js](https://nextjs.org) and [Fumadocs](https://fumadocs.dev).
 

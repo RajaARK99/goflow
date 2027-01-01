@@ -22,7 +22,7 @@ export const packageUrl = `https://pkg.go.dev/github.com/${gitConfig.user}/${git
 // The address in links for search engines and previews. Change it here if the
 // website moves. VERCEL_PROJECT_PRODUCTION_URL is not used, because it names
 // another domain of the project.
-const productionUrl = "https://goflow-go.vercel.app";
+const productionUrl = "https://goflow.forkrail.app";
 export const siteUrl = process.env.SITE_URL ?? productionUrl;
 
 const getImageUrl = createGetUrl(docsImageRoute);
