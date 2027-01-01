@@ -1,7 +1,7 @@
-github.com/RajaARK99/goflow v0.1.0 h1:IOdfrsV44HImL7CTbbbD18xwuacP9H177uKm0TwIOPs=
-github.com/RajaARK99/goflow v0.1.0/go.mod h1:zdhSJMN5cAdZHvzWxvPB2SZOl7RA5Ue+/DwBqDHUVsg=
-github.com/RajaARK99/goflow/adapters/jwt v0.1.0 h1:ZRlI00oTbLxDel58d8TfH3f4lLb/TPZdf8hkMxX57gc=
-github.com/RajaARK99/goflow/adapters/jwt v0.1.0/go.mod h1:SONMKl4h3nPmPTCE9pWbLWwYQkKQjBfKzBoAU5RX2HY=
+github.com/RajaARK99/goflow v0.2.0 h1:AV4f/sOhCMEcQHi2lr1Hyyhfn5QYTaNhwxFUvIlhIKg=
+github.com/RajaARK99/goflow v0.2.0/go.mod h1:zdhSJMN5cAdZHvzWxvPB2SZOl7RA5Ue+/DwBqDHUVsg=
+github.com/RajaARK99/goflow/adapters/jwt v0.2.0 h1:gNOSHM1SxxZ4GiA/Ej6Kpv9ICMdFi3G80hA1vXtBQQE=
+github.com/RajaARK99/goflow/adapters/jwt v0.2.0/go.mod h1:YzZz4RIYs9KJ6pRd5bqfwb029f7h5vzPFV+f9sot1KA=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
