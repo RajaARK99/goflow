@@ -3,8 +3,8 @@ module example.com/todo-api
 go 1.27.5
 
 require (
-	github.com/RajaARK99/goflow v0.1.0
-	github.com/RajaARK99/goflow/adapters/jwt v0.1.0
+	github.com/RajaARK99/goflow v0.2.0
+	github.com/RajaARK99/goflow/adapters/jwt v0.2.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.14.1
 	github.com/pressly/goose/v3 v3.30.2
